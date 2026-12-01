@@ -8,6 +8,7 @@ import { smokeBlocks, traceBullet } from '../weapons/Ballistics';
 import type { HitZone, SurfaceType, Team } from './types';
 import { rand } from './math';
 import { MOVE } from '../player/Movement';
+import type { Entity } from '../agents/Entities';
 
 export interface DamageEvent {
   target: Combatant;
@@ -44,6 +45,10 @@ export interface SimEvents extends Record<string, unknown> {
   shot: { shooter: Combatant; weaponId: string; pos: THREE.Vector3; silenced: boolean };
   sound: SoundEvent;
   heal: { target: Combatant; amount: number };
+  reveal: { by: string; targets: Combatant[]; pos: THREE.Vector3 };
+  revive: { target: Combatant; by: Combatant };
+  mapDarkness: { team: string; duration: number };
+  ability: { caster: Combatant; key: string; abilityId: string };
 }
 
 const SURFACE_SOUND: Partial<Record<SurfaceType, string>> = {
@@ -67,6 +72,7 @@ export class Sim {
   friendlyFire = false;
   damageScale = 1;
   levelRoot: THREE.Object3D;
+  entities: Entity[] = [];
 
   constructor(app: App, world: World, levelRoot: THREE.Object3D) {
     this.app = app;
@@ -148,7 +154,11 @@ export class Sim {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random()) * Math.tan((sp * Math.PI) / 180);
       const dir = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
-      const res = traceBullet(this.world, this.combatants, c, origin, dir, def.penetration, pellets > 1 ? 60 : 220);
+      const res = traceBullet(this.world, this.combatants, c, origin, dir, def.penetration, pellets > 1 ? 60 : 220, this.entities, gun.damageAt(10, 'body'));
+      if (res.entityHit) {
+        res.entityHit.damage(gun.damageAt(10, 'body'), this);
+        this.effects.impact(res.end, dir.clone().negate(), 'metal', 0.6, false);
+      }
       // visuals
       if (p === 0 || Math.random() < 0.5) this.effects.tracer(mz, res.end, def.tracer, pellets > 1 ? 280 : 360, pellets > 1 ? 0.02 : 0.03);
       let decals = 0;
@@ -258,6 +268,10 @@ export class Sim {
       else if (zone === 'legs') attacker.stats.legshots++;
     }
     const killed = target.hp <= 0;
+    if (attacker && attacker.status.frost > 0 && zone !== 'ability' && attacker !== target) {
+      target.status.slow = Math.max(target.status.slow, 1.5);
+      target.status.slowMul = Math.min(target.status.slowMul, 0.7);
+    }
     // visuals: stylised glow burst (no blood)
     const col = target.team === 'atk' ? 0xff5a6e : 0x4ad7ff;
     if (zone !== 'fall' && zone !== 'spike') this.effects.hitGlow(pos, dir ? dir.clone().negate() : new THREE.Vector3(0, 1, 0), killed ? 0xffffff : col, zone === 'head', killed);
@@ -293,6 +307,7 @@ export class Sim {
       killer.stats.kills++;
       killer.stats.roundKills++;
       killer.stats.score += 150 + (headshot ? 30 : 0);
+      if (killer.status.hunt > 0) killer.status.hunt += 3;
     }
     for (const [id, dmg] of victim.damageFrom) {
       if (killer && id === killer.id) continue;
@@ -311,9 +326,13 @@ export class Sim {
   updateCombatants(dt: number) {
     for (const c of this.combatants) {
       const s = c.status;
-      for (const k of ['flash', 'slow', 'concuss', 'nearsight', 'revealed', 'stun', 'suppress', 'disarm', 'empower', 'speedBoost', 'damageReduce', 'vulnerable'] as const) {
+      for (const k of ['flash', 'slow', 'concuss', 'nearsight', 'revealed', 'stun', 'suppress', 'disarm', 'empower', 'speedBoost', 'damageReduce', 'vulnerable', 'dash', 'slide', 'hunt', 'frost'] as const) {
         if (s[k] > 0) s[k] = Math.max(0, s[k] - dt);
       }
+      if (s.slow <= 0) s.slowMul = 1;
+      if (s.speedBoost <= 0) s.speedMul = 1;
+      if (c.abilityLock > 0) c.abilityLock -= dt;
+      c.model.setRevealed(s.revealed > 0 && !!this.player && c.team !== this.player.team && c.alive);
       if (s.heal > 0 && c.alive) {
         const h = Math.min(s.heal, s.healRate * dt);
         s.heal -= h;
@@ -330,6 +349,31 @@ export class Sim {
 
   private timers: Array<{ at: number; fn: () => void }> = [];
 
+  addEntity(e: Entity) {
+    this.entities.push(e);
+  }
+
+  clearEntities() {
+    for (const e of this.entities) {
+      e.alive = false;
+      e.dispose(this);
+    }
+    this.entities.length = 0;
+    for (const b of [...this.world.dynamics]) if (b.owner) this.world.removeDynamic(b);
+  }
+
+  private updateEntities(dt: number) {
+    for (const e of this.entities) if (e.alive) e.update(dt, this);
+    if (this.entities.some((e) => !e.alive)) {
+      const keep: Entity[] = [];
+      for (const e of this.entities) {
+        if (e.alive) keep.push(e);
+        else e.dispose(this);
+      }
+      this.entities = keep;
+    }
+  }
+
   /** Run a callback after `delay` seconds of simulation time. */
   schedule(delay: number, fn: () => void) {
     this.timers.push({ at: this.time + delay, fn });
@@ -344,10 +388,12 @@ export class Sim {
         for (const t of due) t.fn();
       }
     }
+    this.updateEntities(dt);
     this.updateCombatants(dt);
   }
 
   dispose() {
+    this.clearEntities();
     for (const c of [...this.combatants]) this.remove(c);
     this.app.renderer.scene.remove(this.levelRoot);
     this.effects.clear();

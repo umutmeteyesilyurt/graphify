@@ -36,6 +36,7 @@ export class PlayerController {
   /** Externally driven: spike/plant handling may request locking movement. */
   moveLocked = false;
   scoped = false;
+  private smokeT = 0;
 
   constructor(app: App, sim: Sim, c: Combatant) {
     this.app = app;
@@ -108,7 +109,7 @@ export class PlayerController {
   private spreadCtx() {
     const c = this.c;
     return {
-      speed01: Math.hypot(c.vel.x, c.vel.z) / MOVE.run,
+      speed01: c.status.slide > 0 ? 0 : Math.hypot(c.vel.x, c.vel.z) / MOVE.run,
       walking: c.walking,
       crouched: c.crouchT > 0.5,
       airborne: !c.grounded,
@@ -211,7 +212,7 @@ export class PlayerController {
       speed01: hs / MOVE.run, grounded: c.grounded, crouch: c.crouch, aiming: this.zoomLevel > 0, lookDX: active ? inp.mouseDX : 0, lookDY: active ? inp.mouseDY : 0,
       walking: c.walking, spin: g.spin,
     });
-    this.spreadNow = c.gun.isMelee ? 0 : c.gun.spread(this.spreadCtx());
+    this.spreadNow = c.gun.isMelee ? 0 : c.gun.spread(this.spreadCtx()) + this.statusSpread();
 
     // screen effects
     const u = r.post.u;
@@ -225,6 +226,17 @@ export class PlayerController {
     u.uDamage.value = Math.max(this.damagePulse, lowHp);
     u.uDesat.value = damp(u.uDesat.value, c.alive ? 0 : 0.85, 3, dt);
     u.uChroma.value = damp(u.uChroma.value, s.stun > 0 ? 1 : 0, 6, dt);
+    // inside a smoke volume: heavy uniform fog overlay
+    let inSmoke = 0;
+    const camPos = r.camera.position;
+    for (const sm of this.app.effects.smokes) {
+      if (!sm.alive) continue;
+      const d = camPos.distanceTo(sm.pos) / sm.radius;
+      if (d < 1) inSmoke = Math.max(inSmoke, Math.min(1, (1 - d) * 4) * Math.min(1, sm.remaining / 0.8));
+    }
+    this.smokeT = damp(this.smokeT, inSmoke, 10, dt);
+    const ov = u.uOverlay.value as THREE.Vector4;
+    ov.set(0.62, 0.64, 0.68, this.smokeT * 0.97);
     // listener
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(r.camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(r.camera.quaternion);
@@ -341,10 +353,15 @@ export class PlayerController {
     }
   }
 
+  private statusSpread() {
+    const s = this.c.status;
+    return (s.stun > 0 ? 3 : 0) + (s.concuss > 0 ? 2 : 0);
+  }
+
   private shoot(g: Gun, now: number) {
     const c = this.c;
     g.ammo--;
-    const spread = g.spread(this.spreadCtx());
+    const spread = g.spread(this.spreadCtx()) + this.statusSpread();
     g.advancePattern(now);
     const vf = g.def.recoil.viewFollow;
     // bullet direction: aim + full pattern recoil (camera only follows part of it)

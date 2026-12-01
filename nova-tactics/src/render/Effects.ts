@@ -51,13 +51,21 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const smokeFrag = /* glsl */ `
-uniform vec3 uColor; uniform vec3 uRim; uniform float uOpacity; varying vec3 vN; varying vec3 vW; varying float vNoise;
+uniform vec3 uColor; uniform vec3 uRim; uniform float uOpacity; uniform float uTime; varying vec3 vN; varying vec3 vW; varying float vNoise;
+float h3(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float n3(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 void main(){
   vec3 v = normalize(cameraPosition - vW);
-  float f = abs(dot(normalize(vN), v));
-  float shade = 0.55 + 0.45 * clamp(vN.y*0.5+0.5, 0.0, 1.0);
-  vec3 c = mix(uRim, uColor, smoothstep(0.0, 0.7, f)) * shade * (0.85 + vNoise*0.3);
-  float a = uOpacity * mix(0.8, 1.0, f);
+  vec3 n = normalize(vN);
+  float f = abs(dot(n, v));
+  float nn = n3(vW * 0.9 + vec3(0.0, uTime * 0.15, 0.0)) * 0.6 + n3(vW * 2.3 - uTime * 0.1) * 0.4;
+  float edge = smoothstep(0.02, 0.55, f + (nn - 0.5) * 0.25);
+  float light = 0.72 + 0.38 * clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 base = uColor * light * (0.82 + nn * 0.36);
+  vec3 c = mix(base, uRim, (1.0 - edge) * 0.45);
+  float a = uOpacity * edge * (0.88 + nn * 0.12);
   gl_FragColor = vec4(c, a);
 }`;
 

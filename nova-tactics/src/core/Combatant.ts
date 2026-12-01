@@ -41,6 +41,10 @@ export interface StatusEffects {
   speedMul: number;
   damageReduce: number;
   vulnerable: number;
+  dash: number; // seconds of forced dash velocity
+  slide: number; // sliding (accuracy kept)
+  hunt: number; // crimson hunt
+  frost: number; // winter guard (shots slow)
 }
 
 let nextId = 1;
@@ -83,8 +87,11 @@ export class Combatant {
   stats: CombatStats = { kills: 0, deaths: 0, assists: 0, damage: 0, headshots: 0, bodyshots: 0, legshots: 0, firstBloods: 0, plants: 0, defuses: 0, score: 0, creditsHistory: [], roundKills: 0 };
   status: StatusEffects = {
     flash: 0, flashMax: 1, slow: 0, slowMul: 1, concuss: 0, nearsight: 0, revealed: 0, stun: 0, suppress: 0, disarm: 0, empower: 0,
-    heal: 0, healRate: 0, speedBoost: 0, speedMul: 1, damageReduce: 0, vulnerable: 0,
+    heal: 0, healRate: 0, speedBoost: 0, speedMul: 1, damageReduce: 0, vulnerable: 0, dash: 0, slide: 0, hunt: 0, frost: 0,
   };
+  dashVel = new THREE.Vector3();
+  /** Ability usage cooldown so bots/players can't spam. */
+  abilityLock = 0;
   /** damage dealt to this combatant this life, by attacker id (for assists). */
   damageFrom = new Map<number, number>();
   lastDamageTime = -10;

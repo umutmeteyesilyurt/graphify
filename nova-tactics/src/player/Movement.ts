@@ -59,7 +59,11 @@ export function stepMovement(c: Combatant, inp: MoveInput, world: World, dt: num
   const mul = c.speedMultiplier();
   const maxSpeed = (c.crouch ? MOVE.crouch : inp.walk ? MOVE.walk : MOVE.run) * mul;
   const hv = _v.set(c.vel.x, 0, c.vel.z);
-  if (c.grounded) {
+  if (c.status.dash > 0) {
+    c.vel.x = c.dashVel.x;
+    c.vel.z = c.dashVel.z;
+    if (c.vel.y > 0) c.vel.y *= 0.5;
+  } else if (c.grounded) {
     const target = inp.wish.clone().multiplyScalar(maxSpeed);
     // friction / acceleration towards target velocity (separately so counter-strafing stops fast)
     const diff = target.sub(hv);

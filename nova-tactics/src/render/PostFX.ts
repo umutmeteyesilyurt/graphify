@@ -72,7 +72,7 @@ const GradeShader = {
       // damage edge pulse
       if (uDamage > 0.0) col = mix(col, uDamageColor, smoothstep(0.25, 1.2, r2) * uDamage * 0.7);
       // custom overlay tint (ult screen tint etc)
-      col = mix(col, uOverlay.rgb, uOverlay.a * smoothstep(0.1, 1.0, r2));
+      col = mix(col, uOverlay.rgb, uOverlay.a * mix(1.0, smoothstep(0.0, 0.8, r2), 0.15));
       // flash: white-out
       col = mix(col, uFlashColor, clamp(uFlash, 0.0, 1.0));
       // subtle film grain to break banding

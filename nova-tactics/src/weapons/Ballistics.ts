@@ -4,6 +4,8 @@ import type { Combatant } from '../core/Combatant';
 import type { HitZone, SurfaceType } from '../core/types';
 import { SURFACE_PEN } from '../core/types';
 import type { SmokeHandle } from '../render/Effects';
+import type { Entity } from '../agents/Entities';
+import { raySphere } from '../core/math';
 
 export interface Impact {
   point: THREE.Vector3;
@@ -17,6 +19,7 @@ export interface BulletResult {
   impacts: Impact[];
   hit: { target: Combatant; zone: HitZone; dist: number; damageMul: number; point: THREE.Vector3; penetrated: boolean } | null;
   wallsPassed: number;
+  entityHit?: Entity | null;
 }
 
 /**
@@ -31,6 +34,8 @@ export function traceBullet(
   dir: THREE.Vector3,
   penetration: number,
   maxDist = 220,
+  entities: Entity[] = [],
+  wallDamage = 30,
 ): BulletResult {
   const segs: WallSegment[] = world.wallSegments(origin, dir, maxDist);
   // combatant hits
@@ -40,6 +45,21 @@ export function traceBullet(
     const r = c.hitTest(origin, dir, maxDist);
     if (r && (!bestHit || r.dist < bestHit.dist)) bestHit = { target: c, zone: r.zone, dist: r.dist };
   }
+  // ability devices block the bullet if closer than any combatant
+  let entityHit: Entity | null = null;
+  let entityDist = Infinity;
+  for (const e of entities) {
+    if (!e.alive || !e.hitbox || (shooter && e.team === shooter.team)) continue;
+    const t = raySphere(origin, dir, e.hitbox.pos, e.hitbox.radius);
+    if (t >= 0 && t < entityDist && t < maxDist) {
+      entityDist = t;
+      entityHit = e;
+    }
+  }
+  if (entityHit && (!bestHit || entityDist < bestHit.dist)) {
+    bestHit = null;
+    maxDist = entityDist;
+  } else entityHit = null;
   const impacts: Impact[] = [];
   let budget = penetration;
   let damageMul = 1;
@@ -51,8 +71,9 @@ export function traceBullet(
     impacts.push({ point: origin.clone().addScaledVector(dir, s.enter), normal: s.normal.clone(), surface: s.surface, exit: false });
     const thickness = Math.max(0.01, s.exit - s.enter);
     const cost = thickness * (SURFACE_PEN[s.surface] ?? 1);
-    if ((s as any).dynamic?.onHit) (s as any).dynamic.onHit(1);
-    if (cost > budget || s.exit >= maxDist - 0.01) {
+    if ((s as any).dynamic?.onHit) (s as any).dynamic.onHit(wallDamage * damageMul);
+    if (cost > budget || s.exit >= maxDist - 0.01 || (entityHit && s.enter < entityDist)) {
+      if (entityHit && s.enter < entityDist) entityHit = null;
       endDist = s.enter;
       bestHit = bestHit && bestHit.dist < s.enter ? bestHit : null;
       return finish();
@@ -72,6 +93,7 @@ export function traceBullet(
       impacts,
       hit: bestHit ? { ...bestHit, damageMul, point: origin.clone().addScaledVector(dir, bestHit.dist), penetrated: walls > 0 } : null,
       wallsPassed: walls,
+      entityHit,
     };
   }
 }

@@ -9,6 +9,10 @@ import { Crosshair } from '../ui/Crosshair';
 import { CrosshairEditor } from '../ui/CrosshairEditor';
 import { DamageNumbers } from '../ui/DamageNumbers';
 import { ScopeOverlay } from '../ui/ScopeOverlay';
+import { AbilityController } from '../player/AbilityController';
+import { AbilityBar } from '../ui/AbilityBar';
+import { AGENTS, agent } from '../agents/AgentDefs';
+import { fillAllCharges } from '../agents/AbilitySystem';
 import { DEFAULT_LOOK } from '../agents/CharacterModel';
 import { Gun } from '../weapons/Gun';
 import { WEAPONS } from '../weapons/WeaponDefs';
@@ -37,6 +41,10 @@ export class SandboxScreen implements Screen {
   private weaponIdx = 0;
   private secIdx = 0;
   private scope!: ScopeOverlay;
+  ab!: AbilityController;
+  private abBar!: AbilityBar;
+  private agentIdx = 0;
+  private toast!: HTMLDivElement;
 
   enter(app: App) {
     this.app = app;
@@ -54,7 +62,18 @@ export class SandboxScreen implements Screen {
     me.primary = new Gun(prim[this.weaponIdx], Settings.data.skins[prim[this.weaponIdx].id] ?? 0);
     me.slot = 'primary';
     this.sim.add(me);
+    me.agentId = Settings.data.lastAgent;
+    this.agentIdx = Math.max(0, AGENTS.findIndex((a) => a.id === me.agentId));
+    fillAllCharges(me);
     this.pc = new PlayerController(app, this.sim, me);
+    this.ab = new AbilityController(app, this.sim, this.pc);
+    this.abBar = new AbilityBar(app.ui);
+    this.toast = document.createElement('div');
+    this.toast.className = 'toast';
+    this.toast.style.opacity = '0';
+    app.ui.appendChild(this.toast);
+    this.ab.onMessage = (t) => this.showToast(t);
+    this.applyAgent();
     const spots: Array<[number, number, number, boolean, number]> = [
       [0, 0, 5, false, 0], [4, 0, 0, false, 0], [-4, 0, -2, true, 0], [2, 0, -12, false, 3], [-8, 0, -10, false, 0], [12, 0, -24, false, 0], [-14, 0, -26, false, 50],
     ];
@@ -92,9 +111,28 @@ export class SandboxScreen implements Screen {
     this.help = document.createElement('div');
     this.help.className = 'dev-help';
     this.help.innerHTML = `<b>NOVA TACTICS – Oynanış Test Alanı</b><br>Tıkla: fareyi kilitle · WASD · Shift: yürü (sessiz) · Ctrl: çömel · Boşluk: zıpla<br>
-      Sol tık: ateş · Sağ tık: nişan/alternatif · R: şarjör · F: incele · 1/2/3: silahlar · N: sonraki ana silah · M: sonraki tabanca · K: nişangah editörü · V: kalite`;
+      Sol tık: ateş · Sağ tık: nişan/alternatif · R: şarjör · F: incele · 1/2/3: silahlar · N: sonraki ana silah · M: sonraki tabanca · K: nişangah editörü · C/Q/E/X: yetenekler · L: sonraki ajan · J: şarjları doldur · V: kalite`;
     app.ui.appendChild(this.help);
     app.renderer.gl.domElement.addEventListener('click', this.onClick);
+  }
+
+  private toastT = 0;
+  private showToast(t: string) {
+    this.toast.textContent = t;
+    this.toast.style.opacity = '1';
+    this.toastT = 1.5;
+  }
+
+  private applyAgent() {
+    const a = AGENTS[this.agentIdx];
+    const c = this.pc.c;
+    c.agentId = a.id;
+    c.knifeStyle = a.knifeStyle;
+    c.look = a.look;
+    this.pc.vm.setHandColors({ glove: '#1b1d22', sleeve: a.look.primary, accent: a.look.accent });
+    fillAllCharges(c);
+    if (c.slot === 'melee') this.pc.equip('melee', true);
+    this.showToast(`${a.name} · ${agent(a.id).abilities.map((x) => x.key + ': ' + x.name).join(' · ')}`);
   }
 
   private onClick = () => {
@@ -122,12 +160,24 @@ export class SandboxScreen implements Screen {
     this.hud.remove();
     this.help.remove();
     this.editor?.dispose();
+    this.ab.dispose();
+    this.abBar.dispose();
+    this.toast.remove();
     this.app.renderer.gl.domElement.removeEventListener('click', this.onClick);
   }
 
   update(dt: number) {
     const inp = this.app.input;
     if (inp.keyPressed('KeyK')) this.toggleEditor();
+    if (inp.keyPressed('KeyL')) {
+      this.agentIdx = (this.agentIdx + 1) % AGENTS.length;
+      this.applyAgent();
+    }
+    if (inp.keyPressed('KeyJ')) fillAllCharges(this.pc.c);
+    if (this.toastT > 0) {
+      this.toastT -= dt;
+      if (this.toastT <= 0) this.toast.style.opacity = '0';
+    }
     if (inp.keyPressed('KeyN')) {
       const prim = WEAPONS.filter((w) => w.slot === 'primary');
       this.weaponIdx = (this.weaponIdx + 1) % prim.length;
@@ -170,8 +220,10 @@ export class SandboxScreen implements Screen {
       const p = this.pc.c.pos;
       c.yaw = Math.atan2(-(p.x - c.pos.x), -(p.z - c.pos.z));
     }
+    this.ab.update(dt);
     this.pc.update(dt);
     this.sim.update(dt);
+    this.abBar.update(this.pc.c);
   }
 
   lateUpdate(dt: number) {

@@ -27,6 +27,11 @@ export const DEFAULT_LOOK: AgentLook = {
 };
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
+let _revealMat: THREE.MeshBasicMaterial | null = null;
+function revealMat() {
+  _revealMat ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.15, 0.25).multiplyScalar(2), transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
+  return _revealMat;
+}
 function rbox(w: number, h: number, d: number, r = 0.03): THREE.BufferGeometry {
   const k = `rb${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${r}`;
   let g = geoCache.get(k);
@@ -90,6 +95,8 @@ export class CharacterModel {
   rHand = new THREE.Bone();
   private pending: Array<{ bone: THREE.Object3D; geo: THREE.BufferGeometry; mat: string; m: THREE.Matrix4 }> = [];
   private meshes: THREE.SkinnedMesh[] = [];
+  private revealMeshes: THREE.SkinnedMesh[] = [];
+  private revealed = false;
   private mats: Record<'primary' | 'secondary' | 'skin' | 'accent' | 'hair' | 'metal' | 'visor', THREE.MeshStandardMaterial>;
   private phase = 0;
   private crouchT = 0;
@@ -114,7 +121,7 @@ export class CharacterModel {
       primary: mk(look.primary, 0.62, 0.1),
       secondary: mk(look.secondary, 0.5, 0.25),
       skin: mk(look.skin, 0.55, 0),
-      accent: mk(look.accent, 0.3, 0.1, { emissive: new THREE.Color(look.accent), emissiveIntensity: 1.8 }),
+      accent: mk(look.accent, 0.3, 0.1, { emissive: new THREE.Color(look.accent), emissiveIntensity: 0.85 }),
       hair: mk(look.hairColor, 0.75, 0),
       metal: mk('#9aa3ad', 0.3, 0.9),
       visor: mk('#0b0f18', 0.08, 0.6, { emissive: new THREE.Color(look.accent), emissiveIntensity: 0.35 }),
@@ -180,7 +187,21 @@ export class CharacterModel {
       mesh.bind(skeleton);
       mesh.frustumCulled = false;
       this.meshes.push(mesh);
+      // through-wall reveal silhouette (shares geometry & skeleton)
+      const rv = new THREE.SkinnedMesh(merged, revealMat());
+      rv.bind(skeleton);
+      rv.frustumCulled = false;
+      rv.renderOrder = 50;
+      rv.visible = false;
+      this.root.add(rv);
+      this.revealMeshes.push(rv);
     }
+  }
+
+  setRevealed(on: boolean) {
+    if (on === this.revealed) return;
+    this.revealed = on;
+    for (const m of this.revealMeshes) m.visible = on;
   }
 
   private build() {

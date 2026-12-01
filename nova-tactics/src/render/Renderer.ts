@@ -213,7 +213,7 @@ export class Renderer {
 
   update(dt: number) {
     this.time += dt;
-    this.sky.update(this.time, this.camera.position);
+    this.sky.update(this.time, (this.viewCamera ?? this.camera).position);
     if (this.csm) this.csm.update();
     else {
       this.sun.position.copy(this.camera.position).addScaledVector(this.sunDir, 100);
@@ -236,6 +236,24 @@ export class Renderer {
     this.stats.calls = this.gl.info.render.calls;
     this.stats.triangles = this.gl.info.render.triangles;
     this.stats.frameMs = performance.now() - t0;
+  }
+
+  viewCamera: THREE.Camera | null = null;
+  private gtaoWasEnabled = false;
+
+  /** Render from an alternative camera (tactical map, security camera). null = normal. */
+  setViewCamera(cam: THREE.Camera | null, hideViewmodel = true) {
+    const p = this.post;
+    if (cam && !this.viewCamera) this.gtaoWasEnabled = p.gtao.enabled;
+    this.viewCamera = cam;
+    p.renderPass.camera = cam ?? this.camera;
+    if (cam) {
+      p.gtao.enabled = false;
+      p.vmPass.enabled = !hideViewmodel;
+    } else {
+      p.gtao.enabled = this.gtaoWasEnabled && Settings.g.ssao;
+      p.vmPass.enabled = true;
+    }
   }
 
   /** Clears world content (keeps camera, sky and lights). */
