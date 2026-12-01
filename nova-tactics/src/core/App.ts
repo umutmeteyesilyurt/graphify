@@ -30,6 +30,8 @@ export class App {
   paused = false;
   /** Fixed dt mode for automated tests. */
   fixedDt = 0;
+  /** Skip GPU rendering (automated logic tests). */
+  skipRender = false;
 
   constructor() {
     const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -92,7 +94,7 @@ export class App {
     }
     this.effects.update(dt);
     this.renderer.update(dt);
-    this.renderer.render(dt);
+    if (!this.skipRender) this.renderer.render(dt);
     this.input.endFrame();
   }
 }

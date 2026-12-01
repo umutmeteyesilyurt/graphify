@@ -34,3 +34,11 @@
 .xe-foot button, .xe-foot input { background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer; }
 .xe-foot input { flex: 1; min-width: 120px; cursor: text; }
 .xe-foot button:hover { border-color: var(--accent); }
+.scope-overlay { position: fixed; inset: 0; display: none; z-index: 7; }
+.scope-lens { position: absolute; left: 50%; top: 50%; width: 92vh; height: 92vh; margin: -46vh 0 0 -46vh; border-radius: 50%; box-shadow: 0 0 0 200vmax #000, inset 0 0 6vh 2vh rgba(0,0,0,.85); background: radial-gradient(circle, rgba(120,180,255,0.02) 40%, rgba(40,80,140,0.12) 100%); }
+.scope-h, .scope-v { position: absolute; background: rgba(0,0,0,.85); }
+.scope-h { left: calc(50% - 46vh); width: 92vh; top: 50%; height: 2px; margin-top: -1px; }
+.scope-v { top: 4vh; height: 92vh; left: 50%; width: 2px; margin-left: -1px; }
+.scope-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #ff3355; border-radius: 50%; box-shadow: 0 0 6px #ff3355; }
+.scope-ticks { position: absolute; left: 50%; top: 50%; width: 30vh; height: 30vh; margin: -15vh; border: 1px solid rgba(0,0,0,.4); border-radius: 50%; }
+.scope-overlay[data-level="2"] .scope-ticks { width: 50vh; height: 50vh; margin: -25vh; }

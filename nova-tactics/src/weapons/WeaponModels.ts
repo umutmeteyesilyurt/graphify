@@ -103,7 +103,7 @@ export function buildWeaponModel(spec: ModelSpec, skinIndex = 0, world = false):
     P.box('static', 'metal', 0.006, 0.022, 0.008, 0, bodyY - H * 0.55, -0.03, 0.3);
     // grip
     P.box('static', 'grip', W * 0.95, 0.105, 0.05, 0, bodyY - H * 0.55 - 0.05, 0.012, -0.22);
-    for (let i = 0; i < 4; i++) P.box('static', 'body2', W * 0.98, 0.006, 0.052, 0, bodyY - H * 0.55 - 0.02 - i * 0.022, 0.012 + i * 0.005, -0.22);
+    for (let i = 0; i < 4; i++) P.box('static', 'body2', W * 0.97, 0.004, 0.051, 0, bodyY - H * 0.55 - 0.02 - i * 0.022, 0.012 + i * 0.005, -0.22);
     // mag base (moves with mag)
     P.box('mag', 'metal', W * 0.85, 0.11, 0.038, 0, bodyY - H * 0.55 - 0.06, 0.015, -0.22);
     P.box('mag', 'body2', W * 1.05, 0.012, 0.055, 0, bodyY - H * 0.55 - 0.115, 0.03, -0.22);
@@ -120,9 +120,47 @@ export function buildWeaponModel(spec: ModelSpec, skinIndex = 0, world = false):
     // ejection port + charging handle
     P.box('static', 'metal', 0.004, H * 0.35, L * 0.18, W / 2 + 0.002, bodyY + H * 0.1, cz + L * 0.05);
     P.box('slide', 'metal', 0.03, 0.012, 0.018, W / 2 + 0.015, bodyY + H * 0.2, cz + L * 0.12, 0, 0, 0, 0.003);
-    // accent glow strips
-    P.box('static', 'accent', 0.003, 0.006, L * 0.5, W / 2 + 0.0015, bodyY - H * 0.15, cz - L * 0.05);
-    P.box('static', 'accent', 0.003, 0.006, L * 0.5, -W / 2 - 0.0015, bodyY - H * 0.15, cz - L * 0.05);
+    // accent glow strips (placement varies by weapon class for distinct silhouettes)
+    const stripLen = spec.kind === 'smg' ? L * 0.3 : spec.kind === 'lmg' ? L * 0.25 : L * 0.38;
+    const stripZ = spec.kind === 'smg' ? cz - L * 0.2 : spec.kind === 'sniper' ? cz + L * 0.15 : cz + L * 0.05;
+    const stripY = spec.kind === 'shotgun' ? bodyY + H * 0.25 : bodyY - H * 0.15;
+    P.box('static', 'accent', 0.003, 0.005, stripLen, W / 2 + 0.0015, stripY, stripZ);
+    P.box('static', 'accent', 0.003, 0.005, stripLen, -W / 2 - 0.0015, stripY, stripZ);
+    // lower receiver / magwell + trigger guard
+    const magZ0 = -(spec.mag.at ?? 0.16) * L - 0.02;
+    if (spec.mag.type !== 'tube' && spec.mag.type !== 'none') P.box('static', 'body2', W * 1.06, H * 0.4, 0.075, 0, bodyY - H * 0.55, magZ0, 0, 0, 0, 0.006);
+    P.box('static', 'body2', W * 0.5, 0.008, 0.065, 0, bodyY - H * 0.95, -0.025);
+    P.box('static', 'body2', W * 0.5, H * 0.45, 0.008, 0, bodyY - H * 0.75, -0.06);
+    // panel lines on the receiver
+    for (let i = 0; i < 3; i++) P.box('static', 'body2', W * 1.01, 0.003, 0.003, 0, bodyY + H * (0.3 - i * 0.18), cz - L * 0.3);
+    switch (spec.kind) {
+      case 'rifle':
+        P.cylZ('static', 'metal', 0.007, 0.007, 0.03, W / 2 + 0.006, bodyY + H * 0.15, cz + L * 0.2, 10); // forward assist
+        P.box('static', 'body2', W * 0.3, H * 0.25, L * 0.25, -W / 2 - 0.004, bodyY + H * 0.05, cz, 0, 0, 0, 0.004); // side plate
+        break;
+      case 'smg': {
+        const fz = front - spec.barrelLen * 0.3;
+        P.box('static', 'grip', W * 0.7, 0.075, 0.032, 0, bodyY - H * 0.5 - 0.035, fz, 0.15, 0, 0, 0.008); // vertical foregrip
+        P.box('static', 'body2', W * 1.1, H * 0.2, L * 0.4, 0, bodyY + H * 0.45, cz, 0, 0, 0, 0.006); // top shroud
+        break;
+      }
+      case 'shotgun':
+        P.box('static', 'grip', 0.004, H * 0.35, L * 0.22, W / 2 + 0.002, bodyY - H * 0.1, cz + L * 0.05); // shell port
+        for (let i = 0; i < 6; i++) P.box('static', 'body2', W * 0.6, 0.012, 0.025, 0, bodyY + H * 0.12 + spec.barrelR + 0.006, front - 0.04 - i * spec.barrelLen * 0.14, 0, 0, 0, 0.003); // heat shield
+        break;
+      case 'sniper':
+        P.box('static', 'metal', 0.05, 0.008, 0.008, W / 2 + 0.025, bodyY + H * 0.25, cz + L * 0.22, 0, 0, -0.5, 0.003); // bolt handle
+        P.box('static', 'accent', 0.016, 0.016, 0.016, W / 2 + 0.048, bodyY + H * 0.12, cz + L * 0.22, 0, 0, 0, 0.007); // bolt knob
+        P.box('static', 'body2', W * 0.8, 0.025, 0.14, 0, bodyY + H * 0.4, rear + 0.1, 0, 0, 0, 0.008); // cheek riser
+        break;
+      case 'lmg':
+        P.box('static', 'body2', W * 1.15, H * 0.3, L * 0.4, 0, bodyY + H * 0.55, cz + L * 0.05, 0, 0, 0, 0.008); // feed cover
+        P.cylZ('static', 'metal', 0.008, 0.008, W * 1.2, 0, bodyY + H * 0.55, cz + L * 0.25, 8); // hinge
+        for (let i = 0; i < 5; i++) P.box('static', 'accent', 0.012, 0.016, 0.008, -W / 2 - 0.008, bodyY + H * 0.2, cz - L * 0.05 + i * 0.012); // belt rounds
+        break;
+      default:
+        break;
+    }
 
     // barrel
     const barrelY = bodyY + H * 0.12;

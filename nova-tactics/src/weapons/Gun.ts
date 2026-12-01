@@ -53,16 +53,20 @@ export class Gun {
   /** Spread cone half-angle in degrees for the next shot. */
   spread(ctx: SpreadContext): number {
     const s = this.def.spread;
+    // accuracy part (scaled by ADS/scope)
     let v = s.base + Math.min(s.max, s.perShot * Math.max(0, this.shotsThisSpray - 1));
+    if (ctx.zoomed) v *= s.adsMul;
+    if (ctx.crouched && !ctx.airborne) v *= s.crouchMul;
+    // movement penalties are NOT removed by aiming
+    let m = 0;
     const sp = clamp(ctx.speed01, 0, 1);
-    if (ctx.airborne) v += s.air;
+    if (ctx.airborne) m += s.air;
     else if (sp > 0.05) {
       const k = clamp((sp - 0.05) / 0.95, 0, 1);
-      v += (ctx.walking ? s.walk : s.move) * (ctx.walking ? Math.min(1, k * 1.8) : k * k * 0.6 + k * 0.4);
+      m += (ctx.walking ? s.walk : s.move) * (ctx.walking ? Math.min(1, k * 1.8) : k * k * 0.6 + k * 0.4);
     }
-    if (ctx.crouched && !ctx.airborne) v *= s.crouchMul;
-    if (ctx.zoomed) v *= s.adsMul;
-    return v;
+    if (ctx.zoomed) m *= 0.85;
+    return v + m;
   }
 
   /** Called when a shot is fired: advances the spray pattern. Returns the pattern delta applied. */
