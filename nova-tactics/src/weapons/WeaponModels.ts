@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ModelSpec } from './types';
-import { weaponMaterials, type WeaponMaterials } from './Skins';
+import { weaponMaterials, SKINS, type WeaponMaterials } from './Skins';
 import { worldUV } from '../render/geom';
 import { registerMaterial, unregisterMaterial } from '../render/Materials';
 
@@ -350,6 +350,27 @@ export function buildWeaponModel(spec: ModelSpec, skinIndex = 0, world = false):
   const group = new THREE.Group();
   const stat = P.build(mats, 'static')!;
   group.add(stat);
+  if (world) {
+    // third-person: flatten everything into 2 draw calls (vertex-coloured base + emissive accent)
+    for (const cat of ['mag', 'slide', 'spin'] as const) {
+      const g2 = P.build(mats, cat);
+      if (g2) stat.add(...g2.children);
+    }
+    const flat = flattenWorld(stat, skinIndex);
+    group.remove(stat);
+    group.add(flat);
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, H * 0.35 + H * 0.12, front - spec.barrelLen - 0.05);
+    group.add(muzzle);
+    return {
+      group, mag: null, slide: null, spin: null, muzzle, leftHand, rightHand: new THREE.Vector3(), sightHeight, length: L + spec.barrelLen,
+      dispose() {
+        flat.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();
+        });
+      },
+    };
+  }
   const magG = P.build(mats, 'mag');
   const slideG = P.build(mats, 'slide');
   const spinG = P.build(mats, 'spin');
@@ -384,6 +405,56 @@ export function buildWeaponModel(spec: ModelSpec, skinIndex = 0, world = false):
       });
     },
   };
+}
+
+const worldMats = new Map<number, { base: THREE.MeshStandardMaterial; accent: THREE.MeshStandardMaterial }>();
+function flattenWorld(src: THREE.Object3D, skinIndex: number): THREE.Group {
+  let wm = worldMats.get(skinIndex);
+  if (!wm) {
+    const m = weaponMaterials(skinIndex, true);
+    wm = {
+      base: registerMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.45 })),
+      accent: m.accent,
+    };
+    worldMats.set(skinIndex, wm);
+  }
+  const base: THREE.BufferGeometry[] = [];
+  const acc: THREE.BufferGeometry[] = [];
+  src.updateMatrixWorld(true);
+  src.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    const g = mesh.geometry.clone();
+    g.applyMatrix4(mesh.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    if (mat === wm!.accent) {
+      acc.push(g);
+      return;
+    }
+    const c = mat.map ? new THREE.Color(SKINS[skinIndex]?.body ?? '#444').lerp(new THREE.Color(SKINS[skinIndex]?.body2 ?? '#444'), 0.4) : mat.color;
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    base.push(g);
+    mesh.geometry.dispose();
+  });
+  const out = new THREE.Group();
+  if (base.length) {
+    const m = new THREE.Mesh(mergeGeometries(base, false)!, wm.base);
+    m.castShadow = true;
+    out.add(m);
+  }
+  if (acc.length) {
+    const m = new THREE.Mesh(mergeGeometries(acc, false)!, wm.accent);
+    out.add(m);
+  }
+  base.forEach((g) => g.dispose());
+  acc.forEach((g) => g.dispose());
+  return out;
 }
 
 /** Knife models: one distinct blade design per agent (selected by `style`). */

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Renderer } from '../render/Renderer';
 import { Effects } from '../render/Effects';
 import { Input } from './Input';
@@ -46,6 +47,7 @@ export class App {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     (window as any).__nova = this;
+    (window as any).__THREE = THREE;
     requestAnimationFrame(this.tick);
   }
 
