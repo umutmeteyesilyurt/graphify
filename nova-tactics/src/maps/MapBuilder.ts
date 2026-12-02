@@ -99,6 +99,8 @@ function computeRamps(grid: string[][], base: number[][], w: number, h: number) 
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) {
       if (grid[z][x] !== '/') continue;
+      // choose the axis with the shorter run (tie -> z), like tools/mapgen.py
+      let best: { n: number; zPref: number; info: RampInfo } | null = null;
       for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
         let ax = x, az = z;
         while (ax >= 0 && az >= 0 && grid[az]?.[ax] === '/') { ax -= dx; az -= dz; }
@@ -110,9 +112,11 @@ function computeRamps(grid: string[][], base: number[][], w: number, h: number) 
         const n = bx - ax + (bz - az) - 1;
         const i = x - ax + (z - az) - 1;
         const t = (i + 0.5) / n;
-        ramps.set(`${x},${z}`, { h: ha + (hb - ha) * t, axis: dx ? 'x' : 'z', ha: ha + ((hb - ha) * i) / n, hb: ha + ((hb - ha) * (i + 1)) / n });
-        break;
+        const info: RampInfo = { h: ha + (hb - ha) * t, axis: dx ? 'x' : 'z', ha: ha + ((hb - ha) * i) / n, hb: ha + ((hb - ha) * (i + 1)) / n };
+        const zPref = dz ? 0 : 1;
+        if (!best || n < best.n || (n === best.n && zPref < best.zPref)) best = { n, zPref, info };
       }
+      if (best) ramps.set(`${x},${z}`, best.info);
     }
   return ramps;
 }

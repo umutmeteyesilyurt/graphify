@@ -224,7 +224,7 @@ export class PlayerController {
     this.damagePulse = Math.max(0, this.damagePulse - dt * 1.4);
     const lowHp = c.alive && c.hp < 30 ? 0.25 + Math.sin(now * 6) * 0.1 : 0;
     u.uDamage.value = Math.max(this.damagePulse, lowHp);
-    u.uDesat.value = damp(u.uDesat.value, c.alive ? 0 : 0.85, 3, dt);
+    u.uDesat.value = damp(u.uDesat.value, c.alive || this.sim.time - c.deadTime > 1.8 ? 0 : 0.85, 3, dt);
     u.uChroma.value = damp(u.uChroma.value, s.stun > 0 ? 1 : 0, 6, dt);
     // inside a smoke volume: heavy uniform fog overlay
     let inSmoke = 0;

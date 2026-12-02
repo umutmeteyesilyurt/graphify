@@ -61,12 +61,13 @@ class Map:
 
     # ---------------------------------------------------------- validation
     def ramp_heights(self):
-        """Compute ramp cell heights by interpolating between floor neighbours."""
+        """Ramp cell heights: pick the axis with the shorter run (tie -> z), interpolate between floor ends."""
         rh = {}
         for z in range(self.h):
             for x in range(self.w):
                 if self.g[z][x] != '/':
                     continue
+                cands = []
                 for dx, dz in ((1, 0), (0, 1)):
                     a = (x, z)
                     while 0 <= a[0] < self.w and 0 <= a[1] < self.h and self.g[a[1]][a[0]] == '/':
@@ -80,10 +81,12 @@ class Map:
                     ha, hb = self.height_at(*a), self.height_at(*b)
                     if ha == hb:
                         continue
-                    n = (b[0] - a[0]) + (b[1] - a[1]) - 1  # ramp run length in cells
+                    n = (b[0] - a[0]) + (b[1] - a[1]) - 1
                     t = ((x - a[0]) + (z - a[1]) - 0.5) / n
-                    rh[(x, z)] = (ha + (hb - ha) * t, dx, ha, hb)
-                    break
+                    cands.append((n, 0 if dz else 1, (ha + (hb - ha) * t, dx, ha, hb)))
+                if cands:
+                    cands.sort()
+                    rh[(x, z)] = cands[0][2]
         return rh
 
     def walk_h(self, x, z, rh):

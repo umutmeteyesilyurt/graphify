@@ -8,6 +8,7 @@ import { SandboxScreen } from './core/SandboxScreen';
 import { GalleryScreen } from './core/debug/GalleryScreen';
 import { RangeScreen } from './core/RangeScreen';
 import { MatchScreen } from './core/MatchScreen';
+import { botFactory } from './ai/BotManager';
 
 function startFlow(app: App) {
   app.setScreen(
@@ -21,6 +22,7 @@ function startFlow(app: App) {
           new MatchScreen({
             mapId: Settings.data.lastMap,
             agentId: id,
+            botFactory,
             onExit: (res) => {
               if (res) {
                 const d = document.createElement('div');
@@ -46,7 +48,7 @@ function boot() {
   else if (location.hash === '#sandbox') app.setScreen(new SandboxScreen());
   else if (location.hash.startsWith('#map=')) app.setScreen(new SandboxScreen(location.hash.slice(5)));
   else if (location.hash === '#range') app.setScreen(new RangeScreen());
-  else if (location.hash.startsWith('#match=')) app.setScreen(new MatchScreen({ mapId: location.hash.slice(7), agentId: Settings.data.lastAgent, onExit: () => location.reload() }));
+  else if (location.hash.startsWith('#match=')) app.setScreen(new MatchScreen({ mapId: location.hash.slice(7), agentId: Settings.data.lastAgent, botFactory, onExit: () => location.reload() }));
   else startFlow(app);
   const b = document.getElementById('boot');
   if (b) {
