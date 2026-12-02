@@ -202,8 +202,8 @@ export const DUELIST: Record<string, AbilityImpl> = {
   // ------------------------------------------------------------- DEMIR
   adrenaline: {
     cast(sim, c, def) {
-      sim.heal(c, 35);
-      c.status.speedBoost = 3;
+      sim.heal(c, 40);
+      c.status.speedBoost = 4;
       c.status.speedMul = 1.15;
       for (let i = 0; i < 3; i++) sim.schedule(i * 0.22, () => sim.effects.ring(c.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 2.2, def.color, 0.45, new THREE.Vector3(0, 1, 0)));
       aura(sim, c, def.color, 3, 0.05);

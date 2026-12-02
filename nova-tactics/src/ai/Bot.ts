@@ -41,6 +41,9 @@ export class Bot {
   target: Combatant | null = null;
   targetVisible = false;
   private seenSince = 0;
+  private retakeStage: THREE.Vector3 | null = null;
+  private retakeFor = -1;
+  private preAimed = false;
   private lastVisibleAt = -10;
   private memory = new Map<number, Memory>();
   private path: THREE.Vector3[] = [];
@@ -118,7 +121,7 @@ export class Bot {
   private canSeeEnemy(e: Combatant, eye: THREE.Vector3): THREE.Vector3 | null {
     const s = this.c.status;
     if (s.flash > 0.25) return null;
-    const maxDist = s.nearsight > 0 ? 5 : 75;
+    const maxDist = s.nearsight > 0 ? 7 : 75; // matches the radius the player still sees under nearsight
     const head = e.headPos(new THREE.Vector3());
     const chest = e.chestPos(new THREE.Vector3());
     const d = eye.distanceTo(chest);
@@ -161,8 +164,13 @@ export class Bot {
       if (best) {
         this.seenSince = this.sim.time;
         this.aimHead = Math.random() < this.diff.headChance;
+        // holding an angle pays off: an enemy appearing where we already aim is shot sooner and cleaner
+        const to = best.chestPos(new THREE.Vector3()).sub(c.eye(new THREE.Vector3()));
+        const dYaw = wrapAngle(Math.atan2(-to.x, -to.z) - this.aimYaw);
+        const dPitch = Math.atan2(to.y, Math.hypot(to.x, to.z)) - this.aimPitch;
+        this.preAimed = Math.hypot(dYaw, dPitch) < 0.2 && c.vel.lengthSq() < 4;
         // fresh aim error when acquiring a new target
-        const err = this.diff.aimError * (0.6 + Math.random() * 0.8) * (c.status.concuss > 0 ? 2 : 1);
+        const err = this.diff.aimError * (0.6 + Math.random() * 0.8) * (c.status.concuss > 0 ? 2 : 1) * (this.preAimed ? 0.8 : 1);
         const a = Math.random() * Math.PI * 2;
         this.errYaw = Math.cos(a) * err;
         this.errPitch = Math.sin(a) * err * 0.6;
@@ -292,26 +300,25 @@ export class Bot {
         }
         if (site) {
           this.state = 'move';
-          this.personalSpot ??= this.plantSpot(site);
+          // the staging spot from the waiting phase is not on the site: pick a plant spot
+          if (!this.personalSpot || m.rt.map.siteAt(this.personalSpot) !== site) this.personalSpot = this.plantSpot(site);
           this.setGoal(this.personalSpot);
+          this.walking = false;
           return;
         }
       }
       if (spike.state === 'planted') {
-        this.state = 'postplant';
-        if (!this.personalSpot || this.personalSpot.distanceTo(spike.pos) > 14) {
-          const spots = this.nav.coverSpots(spike.pos, 11);
-          this.personalSpot = spots.length ? spots[Math.floor(Math.random() * spots.length)] : spike.pos.clone();
-        }
-        this.setGoal(this.personalSpot);
-        this.lookAt = spike.pos.clone().add(new THREE.Vector3(0, 1, 0));
+        this.decidePostPlant();
         return;
       }
     } else if (spike.state === 'planted') {
       const nearSpike = c.pos.distanceTo(spike.pos);
       const urgent = spike.timer < 12;
       const closest = this.manager.closestTo(spike.pos, c.squad) === c;
-      if ((closest || urgent) && (!this.recentEnemyNear(spike.pos, 12) || urgent || spike.timer < 9)) {
+      // don't tap the spike alone into a crossfire unless time forces it
+      const mates = this.match.alive(c.team).filter((o) => o !== c);
+      const covered = mates.length === 0 || spike.timer < 20 || mates.some((o) => o.pos.distanceTo(spike.pos) < 16);
+      if ((closest || urgent) && ((!this.recentEnemyNear(spike.pos, 14) && covered) || urgent || spike.timer < 9)) {
         if (nearSpike < 1.8) {
           this.state = 'defuse';
           return;
@@ -329,6 +336,47 @@ export class Bot {
     }
     if (attacking) this.decideAttack();
     else this.decideDefense();
+  }
+
+  private postPlantFor = -1;
+  private watchPoints: THREE.Vector3[] = [];
+  private watchT = 0;
+
+  /**
+   * After the plant: take a covered spot 5-13 m from the spike that still sees it, then hold the
+   * retake approaches (crossfire). Snap to the spike as soon as someone starts defusing.
+   */
+  private decidePostPlant() {
+    const spike = this.match.spike;
+    const c = this.c;
+    if (this.postPlantFor !== this.match.round) {
+      this.postPlantFor = this.match.round;
+      const sp = spike.pos.clone().setY(spike.pos.y + 0.4);
+      const taken = this.match.all.filter((o) => o !== c && o.squad === c.squad && o.alive && o.brain).map((o) => (o.brain as Bot).personalSpot).filter(Boolean) as THREE.Vector3[];
+      const spots = this.nav.coverSpots(spike.pos, 13).filter((p) => {
+        const d = p.distanceTo(spike.pos);
+        return d > 4.5 && this.sim.world.visible(p.clone().setY(p.y + 1.2), sp) && taken.every((t) => t.distanceTo(p) > 4);
+      });
+      this.personalSpot = spots.length ? spots.sort((a, b) => a.distanceTo(c.pos) - b.distanceTo(c.pos))[Math.min(spots.length - 1, Math.floor(Math.random() * 2))] : spike.pos.clone();
+      this.watchPoints = this.team.retakeApproaches(spike.pos);
+      this.watchT = 0;
+    }
+    this.setGoal(this.personalSpot!);
+    const arrived = this.arrived() || c.pos.distanceTo(this.personalSpot!) < 1.2;
+    this.state = arrived ? 'hold' : 'postplant';
+    this.walking = arrived;
+    if (spike.defuser || spike.timer < 6) {
+      this.lookAt = spike.pos.clone().add(new THREE.Vector3(0, 0.6, 0));
+      return;
+    }
+    // cycle between the approaches, mostly the one closest to the defenders' spawn
+    this.watchT -= this.diff.perceive;
+    if (this.watchT <= 0 || !this.lookAt) {
+      this.watchT = 3 + Math.random() * 3;
+      const i = Math.random() < 0.6 ? 0 : Math.floor(Math.random() * this.watchPoints.length);
+      const w = this.watchPoints[i] ?? spike.pos;
+      this.lookAt = w.clone().setY(w.y + 1.4);
+    }
   }
 
   private recentEnemyNear(p: THREE.Vector3, r: number) {
@@ -384,10 +432,27 @@ export class Bot {
       look = t.rotateTo.center.clone();
     }
     if (!spot) return;
+    // retake: rotators gather on their approach ~15 m out and push together
+    const spike = this.match.spike;
+    if (spike.state === 'planted' && this.c.pos.distanceTo(spike.pos) > 17) {
+      const mates = this.match.alive(this.c.team).filter((o) => o !== this.c);
+      const ready = mates.filter((o) => o.pos.distanceTo(spike.pos) < 19).length;
+      const go = spike.timer < 22 || mates.length === 0 || ready >= 1;
+      if (!go) {
+        if (!this.retakeStage || this.retakeFor !== this.match.round) {
+          this.retakeFor = this.match.round;
+          this.retakeStage = this.nav.snap(this.team.pathPointAlong(spike.pos, this.c.pos, 15));
+        }
+        spot = this.retakeStage;
+        look = spike.pos.clone();
+      }
+    }
     this.setGoal(spot);
     this.atHold = this.arrived() || this.c.pos.distanceTo(spot) < 1.2;
     this.state = this.atHold ? 'hold' : 'move';
     if (this.atHold && look) this.lookAt = look.clone().setY(look.y + 1.4);
+    else if (spike.state === 'planted' && this.c.pos.distanceTo(spike.pos) < 28) this.lookAt = spike.pos.clone().setY(spike.pos.y + 1.2); // check the post-plant area while pushing
+    else this.lookAt = null;
     this.walking = this.atHold;
   }
 
@@ -445,7 +510,7 @@ export class Bot {
       c.firing = false;
       return;
     }
-    if (now - this.seenSince < this.diff.reaction * (c.status.concuss > 0 ? 1.6 : 1)) return;
+    if (now - this.seenSince < this.diff.reaction * (c.status.concuss > 0 ? 1.6 : 1) * (this.preAimed ? 0.8 : 1)) return;
     const angErr = Math.hypot(wrapAngle(desiredYaw - this.aimYaw), desiredPitch - this.aimPitch);
     const tolerance = Math.atan2(this.aimHead ? 0.16 : 0.3, dist) * 1.4 + 0.004;
     if (angErr > tolerance * 2.2) return;

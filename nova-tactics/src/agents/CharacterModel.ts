@@ -37,6 +37,7 @@ function rbox(w: number, h: number, d: number, r = 0.03): THREE.BufferGeometry {
   let g = geoCache.get(k);
   if (!g) {
     g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
+    g.userData.lo = new THREE.BoxGeometry(w, h, d);
     geoCache.set(k, g);
   }
   return g;
@@ -46,6 +47,7 @@ function cyl(rt: number, rb: number, h: number, seg = 10): THREE.BufferGeometry 
   let g = geoCache.get(k);
   if (!g) {
     g = new THREE.CylinderGeometry(rt, rb, h, seg);
+    g.userData.lo = seg > 6 ? new THREE.CylinderGeometry(rt, rb, h, 6) : g;
     geoCache.set(k, g);
   }
   return g;
@@ -55,6 +57,7 @@ function sph(r: number, ws = 14, hs = 10): THREE.BufferGeometry {
   let g = geoCache.get(k);
   if (!g) {
     g = new THREE.SphereGeometry(r, ws, hs);
+    g.userData.lo = new THREE.SphereGeometry(r, 8, 6);
     geoCache.set(k, g);
   }
   return g;
@@ -150,45 +153,60 @@ export class CharacterModel {
       primary: new THREE.Color(this.look.primary), secondary: new THREE.Color(this.look.secondary), skin: new THREE.Color(this.look.skin),
       hair: new THREE.Color(this.look.hairColor), metal: new THREE.Color('#9aa3ad'), visor: new THREE.Color('#0b0f18'), accent: new THREE.Color(this.look.accent),
     };
-    const groups: Record<'base' | 'accent', THREE.BufferGeometry[]> = { base: [], accent: [] };
-    for (const p of this.pending) {
-      const g = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone());
-      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-      const mw = new THREE.Matrix4().multiplyMatrices(rootInv, p.bone.matrixWorld).multiply(p.m);
-      g.applyMatrix4(mw);
-      const n = g.getAttribute('position').count;
-      const bi = bones.indexOf(p.bone as THREE.Bone);
-      const col = colorOf[p.mat] ?? colorOf.primary;
-      const colors = new Float32Array(n * 3);
-      const si = new Uint16Array(n * 4);
-      const sw = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) {
-        colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
-        si[i * 4] = Math.max(0, bi);
-        sw[i * 4] = 1;
+    const buildGroups = (lod: boolean) => {
+      const groups: Record<'base' | 'accent', THREE.BufferGeometry[]> = { base: [], accent: [] };
+      for (const p of this.pending) {
+        const src = lod ? ((p.geo.userData.lo as THREE.BufferGeometry | undefined) ?? p.geo) : p.geo;
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        const mw = new THREE.Matrix4().multiplyMatrices(rootInv, p.bone.matrixWorld).multiply(p.m);
+        g.applyMatrix4(mw);
+        const n = g.getAttribute('position').count;
+        const bi = bones.indexOf(p.bone as THREE.Bone);
+        const col = colorOf[p.mat] ?? colorOf.primary;
+        const colors = new Float32Array(n * 3);
+        const si = new Uint16Array(n * 4);
+        const sw = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+          colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
+          si[i * 4] = Math.max(0, bi);
+          sw[i * 4] = 1;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+        g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+        groups[p.mat === 'accent' ? 'accent' : 'base'].push(g);
       }
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-      groups[p.mat === 'accent' ? 'accent' : 'base'].push(g);
-    }
+      return groups;
+    };
+    const hi = buildGroups(false);
+    const lo = buildGroups(true);
     this.pending.length = 0;
     const skeleton = new THREE.Skeleton(bones);
     this.root.add(this.body);
-    for (const key of ['base', 'accent'] as const) {
-      if (!groups[key].length) continue;
-      const merged = mergeGeometries(groups[key], false)!;
-      groups[key].forEach((g) => g.dispose());
-      const mat = key === 'base' ? this.mats.primary : this.mats.accent;
+    // conservative bounds in root space so characters can be frustum culled (also per shadow cascade)
+    const bounds = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);
+    const makeMesh = (geos: THREE.BufferGeometry[], mat: THREE.Material) => {
+      const merged = mergeGeometries(geos, false)!;
+      geos.forEach((g) => g.dispose());
       const mesh = new THREE.SkinnedMesh(merged, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.root.add(mesh);
       mesh.bind(skeleton);
-      mesh.frustumCulled = false;
+      mesh.boundingSphere = bounds.clone();
+      return mesh;
+    };
+    for (const key of ['base', 'accent'] as const) {
+      if (!hi[key].length) continue;
+      const mat = key === 'base' ? this.mats.primary : this.mats.accent;
+      const mesh = makeMesh(hi[key], mat);
       this.meshes.push(mesh);
-      // through-wall reveal silhouette (shares geometry & skeleton)
-      const rv = new THREE.SkinnedMesh(merged, revealMat());
+      const lm = makeMesh(lo[key], mat);
+      lm.visible = false;
+      this.lodMeshes.push(lm);
+      // through-wall reveal silhouette (shares the low-detail geometry & skeleton)
+      const rv = new THREE.SkinnedMesh(lm.geometry, revealMat());
       rv.bind(skeleton);
       rv.frustumCulled = false;
       rv.renderOrder = 50;
@@ -196,6 +214,20 @@ export class CharacterModel {
       this.root.add(rv);
       this.revealMeshes.push(rv);
     }
+  }
+
+  /** Camera position used for level-of-detail selection (set by the renderer each frame). */
+  static lodRef = new THREE.Vector3(0, -9999, 0);
+  static lodDistance = 24;
+  private lodFar = false;
+  private lodMeshes: THREE.SkinnedMesh[] = [];
+
+  private updateLod() {
+    const far = this.root.position.distanceToSquared(CharacterModel.lodRef) > CharacterModel.lodDistance * CharacterModel.lodDistance;
+    if (far === this.lodFar) return;
+    this.lodFar = far;
+    for (const m of this.meshes) m.visible = !far;
+    for (const m of this.lodMeshes) m.visible = far;
   }
 
   setRevealed(on: boolean) {
@@ -424,6 +456,7 @@ export class CharacterModel {
 
   setPose(pos: THREE.Vector3, yaw: number, dt: number, s: CharAnimState) {
     this.root.position.copy(pos);
+    this.updateLod();
     this.yaw = dampAngle(this.yaw, yaw, 25, dt);
     // model faces +Z by construction; game yaw 0 faces -Z → add PI
     this.root.rotation.y = this.yaw + Math.PI;
@@ -504,6 +537,7 @@ export class CharacterModel {
 
   dispose() {
     this.weapon?.dispose();
+    for (const m of [...this.meshes, ...this.lodMeshes]) m.geometry.dispose();
     for (const m of Object.values(this.mats)) {
       unregisterMaterial(m);
       m.dispose();

@@ -26,11 +26,8 @@ export interface AgentSelectOpts {
 
 const portraitCache = new Map<string, string>();
 
-/** Renders head-and-shoulders portraits of every agent into data URLs (once). */
-export function renderPortraits(app: App): void {
-  if (portraitCache.size === AGENTS.length) return;
-  const gl = app.renderer.gl;
-  const size = 160;
+/** Portrait studio shared by the async (boot) and sync (fallback) paths. */
+function portraitStudio(app: App, size: number) {
   const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
   const scene = new THREE.Scene();
   scene.background = null;
@@ -41,10 +38,9 @@ export function renderPortraits(app: App): void {
   rim.position.set(-2, 1, -2);
   scene.add(key, rim, new THREE.HemisphereLight(0xdde8ff, 0x302820, 1.2));
   scene.environment = app.renderer.scene.environment;
-  const buf = new Uint8Array(size * size * 4);
-  const prevTarget = gl.getRenderTarget();
-  const prevTone = gl.toneMapping;
-  for (const a of AGENTS) {
+  const gl = app.renderer.gl;
+  /** Render one agent into the target; returns a cleanup function. */
+  const shoot = (a: AgentDef) => {
     const m = new CharacterModel(a.look);
     m.setPose(new THREE.Vector3(), Math.PI, 1, { speed: 0, moveYaw: 0, grounded: true, crouch: false, pitch: 0, firing: false, planting: false, alive: true, walking: false });
     scene.add(m.root);
@@ -52,24 +48,61 @@ export function renderPortraits(app: App): void {
     const head = m.headWorld;
     cam.position.set(head.x + 0.25, head.y + 0.02, head.z + 1.05);
     cam.lookAt(head.x, head.y - 0.06, head.z);
+    const prev = gl.getRenderTarget();
     gl.setRenderTarget(rt);
     gl.setClearColor(0x000000, 0);
     gl.clear();
     gl.render(scene, cam);
-    gl.readRenderTargetPixels(rt, 0, 0, size, size, buf);
+    gl.setRenderTarget(prev);
+    return () => {
+      scene.remove(m.root);
+      m.dispose();
+    };
+  };
+  const toUrl = (buf: Uint8Array) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d')!;
     const img = ctx.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(buf.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     ctx.putImageData(img, 0, 0);
-    portraitCache.set(a.id, canvas.toDataURL());
-    scene.remove(m.root);
-    m.dispose();
+    return canvas.toDataURL();
+  };
+  return { rt, shoot, toUrl };
+}
+
+/**
+ * Renders head-and-shoulders portraits of every agent into data URLs once, at boot.
+ * Uses asynchronous (PBO + fence) read-back so the GPU never stalls.
+ */
+export async function preparePortraits(app: App): Promise<void> {
+  if (portraitCache.size === AGENTS.length) return;
+  const size = 160;
+  const st = portraitStudio(app, size);
+  const buf = new Uint8Array(size * size * 4);
+  for (const a of AGENTS) {
+    const done = st.shoot(a);
+    await app.renderer.gl.readRenderTargetPixelsAsync(st.rt, 0, 0, size, size, buf);
+    portraitCache.set(a.id, st.toUrl(buf));
+    done();
   }
-  gl.setRenderTarget(prevTarget);
-  gl.toneMapping = prevTone;
-  rt.dispose();
+  st.rt.dispose();
+}
+
+/** Synchronous fallback (only if a screen needs portraits before boot finished preparing them). */
+export function renderPortraits(app: App): void {
+  if (portraitCache.size === AGENTS.length) return;
+  const size = 160;
+  const st = portraitStudio(app, size);
+  const buf = new Uint8Array(size * size * 4);
+  for (const a of AGENTS) {
+    if (portraitCache.has(a.id)) continue;
+    const done = st.shoot(a);
+    app.renderer.gl.readRenderTargetPixels(st.rt, 0, 0, size, size, buf);
+    portraitCache.set(a.id, st.toUrl(buf));
+    done();
+  }
+  st.rt.dispose();
 }
 
 export function portrait(id: string): string {

@@ -4,6 +4,7 @@ import { Effects } from '../render/Effects';
 import { Input } from './Input';
 import { audio } from '../audio/Audio';
 import { Settings } from './Settings';
+import { CharacterModel } from '../agents/CharacterModel';
 
 export interface Screen {
   enter(app: App): void;
@@ -50,6 +51,7 @@ export class App {
     window.addEventListener('keydown', unlock);
     (window as any).__nova = this;
     (window as any).__THREE = THREE;
+    (window as any).__setPreset = (p: 'low' | 'medium' | 'high' | 'ultra') => Settings.applyPreset(p);
     requestAnimationFrame(this.tick);
   }
 
@@ -89,6 +91,7 @@ export class App {
       this.fpsFrames = 0;
     }
     if (this.screen) {
+      CharacterModel.lodRef.copy((this.renderer.viewCamera ?? this.renderer.camera).position);
       this.screen.update(dt);
       this.screen.lateUpdate?.(dt);
     }

@@ -15,7 +15,7 @@ export class Flow {
   menu = () => {
     this.app.setScreen(
       new MainMenu({
-        play: (mapId) => this.agentSelect(mapId),
+        play: (mapId, observer) => (observer ? this.match(mapId, Settings.data.lastAgent, true) : this.agentSelect(mapId)),
         range: () => this.app.setScreen(new RangeScreen(this.menu)),
         agents: () => this.app.setScreen(new AgentSelectScreen({ mode: 'browse', title: 'KARAKTERLER', onBack: this.menu })),
         armory: () => this.app.setScreen(new ArmoryScreen(this.menu)),
@@ -35,13 +35,16 @@ export class Flow {
     );
   }
 
-  match(mapId: string, agentId: string) {
-    Settings.data.lastAgent = agentId;
-    Settings.save();
+  match(mapId: string, agentId: string, observer = false) {
+    if (!observer) {
+      Settings.data.lastAgent = agentId;
+      Settings.save();
+    }
     this.app.setScreen(
       new MatchScreen({
         mapId,
         agentId,
+        observer,
         botFactory,
         onExit: (res) => {
           if (res) this.app.setScreen(new EndScreen(res, this.menu));

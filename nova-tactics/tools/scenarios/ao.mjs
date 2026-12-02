@@ -1,5 +1,6 @@
 export async function run({ shot, step, evalJs }) {
-  await evalJs(() => { const s = window.__nova.screen; s.pos.set(2, 0.1, -2); s.yaw = 0.8; s.pitch = -0.25; });
+  await step(10);
+  await evalJs(() => { const pc = window.__nova.screen.pc; pc.c.pos.set(2, 0.1, -2); pc.c.vel.set(0, 0, 0); pc.setAim(0.8, -0.25); });
   await step(10);
   const variants = [
     ['defaults-full', (g) => { g.scale = 1; g.updateGtaoMaterial({ radius: 0.25, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 }); }],

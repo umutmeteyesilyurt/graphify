@@ -16,6 +16,8 @@ import { renderPortraits } from '../ui/AgentSelectScreen';
 import { Minimap } from '../ui/Minimap';
 import { KillerCard, Scoreboard } from '../ui/MatchPanels';
 import { SettingsPanel } from '../ui/SettingsPanel';
+import { MatchBroadcaster } from '../net/MatchBroadcaster';
+import { BroadcastTransport } from '../net/Transport';
 
 export interface MatchOpts {
   mapId: string;
@@ -23,6 +25,8 @@ export interface MatchOpts {
   onExit: (result: MatchResult | null) => void;
   /** Optional AI factory (stage 7 installs the bot brains). */
   botFactory?: (screen: MatchScreen, c: Combatant) => { update(dt: number): void; onRoundStart?(): void } | null;
+  /** Observer mode: all ten slots are bots, the camera follows them (bot match / balance tests). */
+  observer?: boolean;
 }
 
 export interface MatchResult {
@@ -79,7 +83,8 @@ export class MatchScreen implements Screen {
     const takenA = new Set<string>([this.o.agentId]);
     const takenB = new Set<string>();
     const meDef = agent(this.o.agentId);
-    this.me = new Combatant(Settings.data.playerName || 'Oyuncu', 'atk', false, meDef.look);
+    const observer = !!this.o.observer;
+    this.me = new Combatant(observer ? names[9] : Settings.data.playerName || 'Oyuncu', 'atk', observer, meDef.look);
     this.me.agentId = meDef.id;
     this.me.knifeStyle = meDef.knifeStyle;
     this.me.squad = 0;
@@ -100,12 +105,20 @@ export class MatchScreen implements Screen {
     this.hud = new HUD(app);
     this.ab.onMessage = (t) => this.hud.toast(t);
     this.rt.mech.onPrompt = null;
+    if (observer) {
+      // nobody is local: every combatant is drawn and heard in the world
+      sim.player = null;
+      sim.playerMuzzle = null;
+      this.pc.enabled = false;
+      this.hud.root.classList.add('observer');
+    }
     this.mhud = new MatchHUD(app, this.match, this.me);
     this.minimap = new Minimap(this.hud.root, this.match, this.me);
     this.killer = new KillerCard(this.hud.root);
     this.board = new Scoreboard(this.hud.root);
     for (const c of all) if (c.isBot) this.bots.push({ c, brain: this.o.botFactory?.(this, c) ?? null });
     sim.events.on('damage', (e) => {
+      if (this.o.observer) return;
       if (e.attacker === this.me && e.target !== this.me) {
         this.hud.dmg.add(e.pos, e.amount, e.zone, e.killed);
         this.hud.cross.showHit(e.zone === 'head', e.killed);
@@ -114,7 +127,7 @@ export class MatchScreen implements Screen {
     });
     sim.events.on('kill', (e) => {
       if (e.killer === this.me && e.victim.team !== this.me.team) app.audio.play(e.headshot ? 'kill_head' : 'kill', 0.6, 1, 'ui');
-      if (e.victim === this.me) {
+      if (e.victim === this.me && !this.o.observer) {
         this.spectating = null;
         this.killer.show(e);
       }
@@ -131,10 +144,13 @@ export class MatchScreen implements Screen {
       setTimeout(() => this.o.onExit({ winner: e.winner, score: e.score, players: this.match.all, match: this.match, mapName: this.rt.map.name }), 3500);
     });
     app.renderer.gl.domElement.addEventListener('click', this.onClick);
+    // live stream for spectators in other tabs (#spectate)
+    this.broadcast = new MatchBroadcaster(this.match, new BroadcastTransport());
     this.match.start();
   }
 
   private onClick = () => {
+    if (this.o.observer) return;
     if (!this.buy && !this.pause && !this.over) this.app.input.requestLock();
   };
 
@@ -142,14 +158,16 @@ export class MatchScreen implements Screen {
     this.closeBuy();
     this.ab.cancel();
     this.spectating = null;
-    this.pc.setAim(this.me.yaw, 0);
-    this.pc.equip(this.me.primary ? 'primary' : 'secondary', true);
-    this.app.renderer.setViewCamera(null);
+    if (!this.o.observer) {
+      this.pc.setAim(this.me.yaw, 0);
+      this.pc.equip(this.me.primary ? 'primary' : 'secondary', true);
+      this.app.renderer.setViewCamera(null);
+    }
     for (const b of this.bots) b.brain?.onRoundStart?.();
   }
 
   openBuy() {
-    if (this.buy || this.match.phase !== 'buy' || !this.me.alive) return;
+    if (this.o.observer || this.buy || this.match.phase !== 'buy' || !this.me.alive) return;
     this.app.input.exitLock();
     this.pc.enabled = false;
     this.buy = new BuyMenu(this.app, {
@@ -165,17 +183,17 @@ export class MatchScreen implements Screen {
     if (!this.buy) return;
     this.buy.dispose();
     this.buy = null;
-    this.pc.enabled = true;
+    this.pc.enabled = !this.o.observer;
     this.pc.refreshWeapon();
-    if (!this.over) this.app.input.requestLock();
+    if (!this.over && !this.o.observer) this.app.input.requestLock();
   }
 
   private togglePause() {
     if (this.pause) {
       this.pause.remove();
       this.pause = null;
-      this.pc.enabled = true;
-      this.app.input.requestLock();
+      this.pc.enabled = !this.o.observer;
+      if (!this.o.observer) this.app.input.requestLock();
       return;
     }
     this.closeBuy();
@@ -183,7 +201,7 @@ export class MatchScreen implements Screen {
     this.pc.enabled = false;
     const p = document.createElement('div');
     p.className = 'pause-menu';
-    p.innerHTML = `<h2>DURAKLATILDI</h2><button data-a="resume">DEVAM ET</button><button data-a="settings">AYARLAR</button><button data-a="quit">MAÇTAN ÇIK</button>`;
+    p.innerHTML = `<h2>DURAKLATILDI</h2><button data-a="resume">DEVAM ET</button><button data-a="settings">AYARLAR</button><button data-a="spectate">CANLI İZLEYİCİ SEKMESİ AÇ</button><button data-a="quit">MAÇTAN ÇIK</button><small>İzleyici sekmesi bu maçı ağ protokolüyle canlı yayınlanmış olarak gösterir.</small>`;
     p.querySelector('[data-a=resume]')!.addEventListener('click', () => this.togglePause());
     p.querySelector('[data-a=settings]')!.addEventListener('click', () => {
       p.style.display = 'none';
@@ -194,6 +212,7 @@ export class MatchScreen implements Screen {
       });
     });
     p.querySelector('[data-a=quit]')!.addEventListener('click', () => this.o.onExit(null));
+    p.querySelector('[data-a=spectate]')!.addEventListener('click', () => window.open(`${location.pathname}${location.search}#spectate`, '_blank'));
     this.app.ui.appendChild(p);
     this.pause = p;
   }
@@ -208,6 +227,7 @@ export class MatchScreen implements Screen {
     this.ab.dispose();
     this.hud.dispose();
     this.mhud.dispose();
+    this.broadcast?.dispose();
     this.match.dispose();
     this.rt.dispose();
     this.app.renderer.setViewCamera(null);
@@ -215,11 +235,13 @@ export class MatchScreen implements Screen {
   }
 
   private specCam: THREE.PerspectiveCamera | null = null;
+  private broadcast: MatchBroadcaster | null = null;
 
   /** Third-person camera following a living teammate after death. */
   private updateSpectate(dt: number) {
     const inp = this.app.input;
-    const mates = this.match.all.filter((c) => c.squad === 0 && c.alive && c !== this.me);
+    let mates = this.match.all.filter((c) => c.squad === 0 && c.alive && (c !== this.me || !!this.o.observer));
+    if (!mates.length && this.o.observer) mates = this.match.all.filter((c) => c.alive);
     if (!mates.length) {
       this.spectating = null;
       this.app.renderer.setViewCamera(null);
@@ -267,7 +289,7 @@ export class MatchScreen implements Screen {
     // spike plant / defuse & doors
     let prompt: string | null = null;
     const spike = m.spike;
-    if (me.alive && !this.over) {
+    if (me.alive && !this.over && !this.o.observer) {
       if (spike.state === 'carried' && spike.carrier === me) {
         spike.plantTick(me, dt, me.slot === 'spike' && inp.fire && this.pc.enabled && m.phase === 'live');
         if (me.slot === 'spike' && m.phase === 'live') prompt = spike.canPlant(me) ? 'Bombayı kurmak için sol tık basılı tut' : 'Bomba bölgesine git (A/B/C)';
@@ -287,12 +309,14 @@ export class MatchScreen implements Screen {
     this.hud.setPrompt(prompt);
 
     for (const b of this.bots) if (b.c.alive && m.phase !== 'over') b.brain?.update(dt);
-    if (!this.over) this.ab.update(dt);
-    this.pc.update(dt);
+    if (!this.over && !this.o.observer) this.ab.update(dt);
+    if (!this.o.observer) this.pc.update(dt);
     sim.update(dt);
     m.update(dt);
     this.rt.update(dt);
-    if (!me.alive && sim.time - me.deadTime > 1.8 && m.phase !== 'end') this.updateSpectate(dt);
+    this.broadcast?.update(dt);
+    if (this.o.observer) this.updateSpectate(dt);
+    else if (!me.alive && sim.time - me.deadTime > 1.8 && m.phase !== 'end') this.updateSpectate(dt);
     else if (me.alive && this.spectating === null) this.app.renderer.setViewCamera(null);
   }
 
@@ -301,8 +325,8 @@ export class MatchScreen implements Screen {
     const inp = this.app.input;
     this.minimap.update(dt, inp.held('map') && !this.buy);
     this.killer.update(dt);
-    if (this.me.alive) this.killer.hide();
+    if (this.me.alive || this.o.observer) this.killer.hide();
     this.board.update(inp.held('scoreboard') || this.match.phase === 'over', this.match, this.me);
-    this.mhud.update(dt, { spectating: this.me.alive ? null : this.spectating });
+    this.mhud.update(dt, { spectating: this.me.alive && !this.o.observer ? null : this.spectating });
   }
 }

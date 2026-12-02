@@ -116,7 +116,7 @@ export const AGENTS: AgentDef[] = [
     look: { primary: '#141418', secondary: '#ff3b4e', skin: '#c8956f', accent: '#ff3b4e', hairColor: '#1a1110', hair: 'mohawk', headgear: 'mask', shoulder: 'pads', back: 'none', coat: true, build: 1.02, bodyType: 'regular' },
     knifeStyle: 9, voicePitch: 0.9,
     abilities: [
-      A({ key: 'C', id: 'adrenaline', name: 'Adrenalin', desc: 'Anında 35 can yeniler ve 3 saniye boyunca %15 daha hızlı koşar.', cost: 250, maxCharges: 1, freeCharges: 0, targeting: 'instant', color: '#ff5566', sound: ['pulse', 1.2, 0.9], icon: I.pulse, botUse: 'heal' }),
+      A({ key: 'C', id: 'adrenaline', name: 'Adrenalin', desc: 'Anında 40 can yeniler ve 4 saniye boyunca %15 daha hızlı koşar.', cost: 250, maxCharges: 1, freeCharges: 0, targeting: 'instant', color: '#ff5566', sound: ['pulse', 1.2, 0.9], icon: I.pulse, botUse: 'heal' }),
       A({ key: 'Q', id: 'mirrorFlash', name: 'Ayna Parıltısı', desc: 'Nişan aldığı noktaya (en fazla 12 m) bir ayna parçası fırlatır; 0.35 saniye sonra kör edici ışık yansıtır.', cost: 200, maxCharges: 2, freeCharges: 0, targeting: 'throw', color: '#ffe0e6', sound: ['shimmer', 1.3, 0.9], icon: I.mirror, botUse: 'flash' }),
       A({ key: 'E', id: 'shadowStep', name: 'Gölge Adımı', desc: 'Görüş alanındaki bir noktaya (en fazla 14 m) yarım saniyede ışınlanır.', cost: 0, maxCharges: 1, freeCharges: 1, targeting: 'place', color: '#b0123a', sound: ['void', 1.6, 0.9], icon: I.step, botUse: 'mobility' }),
       A({ key: 'X', id: 'crimsonHunt', name: 'Kızıl Av', desc: '10 saniye boyunca 35 m içindeki tüm düşmanları duvar arkasından görür ve daha hızlı hareket eder; her öldürme süreyi uzatır.', cost: 0, maxCharges: 1, freeCharges: 0, ultPoints: 7, targeting: 'instant', color: '#ff1f3d', sound: ['thunder', 0.9, 2.0], icon: I.eye, botUse: 'buff' }),
@@ -160,7 +160,7 @@ export const AGENTS: AgentDef[] = [
       A({ key: 'C', id: 'silenceSeal', name: 'Sessizlik Mührü', desc: 'Yere düşünce açılan bir mühür atar; 6 m içindeki düşmanlar 6 saniye yetenek kullanamaz.', cost: 200, maxCharges: 1, freeCharges: 0, targeting: 'throw', color: '#c4a8ff', sound: ['gong', 1.4, 1.4], icon: I.seal, botUse: 'debuff' }),
       A({ key: 'Q', id: 'eclipseOrb', name: 'Tutulma Küresi', desc: 'Duvarların içinden geçen karanlık bir küre gönderir; değdiği düşmanların görüşü 3.5 saniye daralır.', cost: 250, maxCharges: 1, freeCharges: 0, targeting: 'throw', color: '#5b2bd6', sound: ['void', 1.3, 1.2], icon: I.orb, botUse: 'debuff' }),
       A({ key: 'E', id: 'mapSmokes', name: 'Boğaz Sisi', desc: 'Kuş bakışı taktik haritadan seçtiğin en fazla 2 noktaya 15 saniyelik yoğun sis bulutları gönderir.', cost: 0, maxCharges: 2, freeCharges: 2, targeting: 'map', color: '#8c7fb8', sound: ['hiss', 0.9, 1.6], icon: I.cloud, botUse: 'smoke' }),
-      A({ key: 'X', id: 'darkNight', name: 'Kara Gece', desc: 'Tüm haritayı karanlığa gömer: düşmanların görüşü 9 saniye boyunca birkaç metreye iner.', cost: 0, maxCharges: 1, freeCharges: 0, ultPoints: 8, targeting: 'instant', color: '#3a1d7a', sound: ['void', 0.5, 3.0], icon: I.moon, botUse: 'ult-zone' }),
+      A({ key: 'X', id: 'darkNight', name: 'Kara Gece', desc: 'Tüm haritayı karanlığa gömer: düşmanların görüşü 7 saniye boyunca birkaç metreye iner.', cost: 0, maxCharges: 1, freeCharges: 0, ultPoints: 8, targeting: 'instant', color: '#3a1d7a', sound: ['void', 0.5, 3.0], icon: I.moon, botUse: 'ult-zone' }),
     ],
   },
   {

@@ -108,8 +108,8 @@ export const CONTROLLER: Record<string, AbilityImpl> = {
   },
   darkNight: {
     cast(sim, c, def) {
-      for (const t of sim.combatants) if (t.alive && t.team !== c.team) t.status.nearsight = Math.max(t.status.nearsight, 9);
-      sim.events.emit('mapDarkness', { team: c.team, duration: 9 } as any);
+      for (const t of sim.combatants) if (t.alive && t.team !== c.team) t.status.nearsight = Math.max(t.status.nearsight, 7);
+      sim.events.emit('mapDarkness', { team: c.team, duration: 7 } as any);
       if (c !== sim.player) sim.effects.sphereFlash(c.chestPos(), 6, def.color, 0.8);
       sim.effects.ring(c.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 90, def.color, 2.0, undefined, true);
       abilitySound(sim, def, c.pos, null, 1.2);

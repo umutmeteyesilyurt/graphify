@@ -17,14 +17,14 @@ const logs = [];
 page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}\n${e.stack}`));
 await page.goto(url, { waitUntil: 'load' });
-await page.waitForFunction(() => !!window.__nova, null, { timeout: 60000 });
+await page.waitForFunction(() => !!window.__nova && !!window.__nova.screen, null, { timeout: 60000 });
 await page.evaluate(() => { window.__nova.paused = true; window.__nova.skipRender = true; });
 const t0 = Date.now();
 await page.evaluate(() => window.__nova.step(1 / 60));
-console.log('first frame ms', Date.now() - t0);
+console.log('first frame ms', Date.now() - t0, 'warnings at boot', logs.filter((l) => l.startsWith('[warning]')).length);
 const t1 = Date.now();
 await page.evaluate(() => { const g = window.__nova.renderer.gl.getContext(); for (let i = 0; i < 5; i++) { window.__nova.step(1 / 60); g.finish(); } });
-console.log('frame ms', (Date.now() - t1) / 5);
+console.log('frame ms', (Date.now() - t1) / 5, 'warnings so far', logs.filter((l) => l.startsWith('[warning]')).length);
 const shot = async (name) => {
   await page.evaluate(() => { const a = window.__nova; a.skipRender = false; a.step(1 / 60); a.step(1 / 60); a.renderer.gl.getContext().finish(); a.skipRender = true; });
   await page.screenshot({ path: `${out}/${name}.png`, timeout: 90000 });

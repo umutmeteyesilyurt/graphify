@@ -15,6 +15,9 @@ export interface SpikeEvents {
   onPlanted?: (by: Combatant, site: SiteInfo) => void;
   onDefused?: (by: Combatant) => void;
   onExploded?: () => void;
+  /** Gate: planting / defusing only allowed in the right match phase (not during round end). */
+  allowPlant?: () => boolean;
+  allowDefuse?: () => boolean;
   onDropped?: (pos: THREE.Vector3) => void;
   onPickup?: (by: Combatant) => void;
 }
@@ -104,7 +107,7 @@ export class Spike {
   /** Called every frame while the carrier holds the plant input. */
   plantTick(c: Combatant, dt: number, holding: boolean) {
     const site = this.canPlant(c);
-    if (!holding || !site || !c.alive) {
+    if (!holding || !site || !c.alive || (this.ev.allowPlant && !this.ev.allowPlant())) {
       if (this.planter === c) this.cancelPlant();
       return;
     }
@@ -149,7 +152,7 @@ export class Spike {
   /** Called every frame while a defender holds the defuse input near the spike. */
   defuseTick(c: Combatant, dt: number, holding: boolean) {
     const near = this.state === 'planted' && c.alive && c.pos.distanceTo(this.pos) < 2.2 && c.grounded;
-    if (!holding || !near) {
+    if (!holding || !near || (this.ev.allowDefuse && !this.ev.allowDefuse())) {
       if (this.defuser === c) this.cancelDefuse();
       return;
     }

@@ -90,8 +90,8 @@ export const WEAPONS: WeaponDef[] = [
   {
     id: 'hornet', name: 'ARI', category: 'smg', slot: 'primary', price: 950,
     desc: 'Hafif ve çok hızlı ateş eden hafif makineli. Koşarken bile isabetlidir; uzak mesafede zayıflar.',
-    damage: [{ range: 15, head: 66, body: 26, legs: 22 }, { range: 999, head: 55, body: 22, legs: 18 }],
-    fireRate: 16, auto: true, alt: 'ads', zoom: [1.15], magSize: 30, reserve: 90, reloadTime: 2.25, equipTime: 0.75,
+    damage: [{ range: 12, head: 62, body: 24, legs: 20 }, { range: 999, head: 50, body: 19, legs: 16 }],
+    fireRate: 14.5, auto: true, alt: 'ads', zoom: [1.15], magSize: 30, reserve: 90, reloadTime: 2.25, equipTime: 0.75,
     spread: sp(0.75, 0.22, 3.8, 1.4, 0.55, 3, 0.85, 0.75),
     recoil: rc(pattern({ shots: 30, climb: 0.38, climbShots: 9, sway: 0.42, swayPeriod: 9, bias: -0.04, seed: 21 }), 15, 0.3, 0.2, 0.35),
     penetration: 0.3, moveMul: 1.0, tracer: [1, 0.9, 0.6],
@@ -101,7 +101,7 @@ export const WEAPONS: WeaponDef[] = [
   {
     id: 'falcon', name: 'ŞAHİN', category: 'smg', slot: 'primary', price: 1600,
     desc: 'Dürbünlü, dengeli hafif makineli. Sağ tık ile 1.5x nişan; orta mesafeye güvenle uzanır.',
-    damage: [{ range: 20, head: 75, body: 27, legs: 23 }, { range: 999, head: 67, body: 23, legs: 19 }],
+    damage: [{ range: 20, head: 78, body: 28, legs: 24 }, { range: 999, head: 68, body: 24, legs: 20 }],
     fireRate: 13.3, auto: true, alt: 'ads', zoom: [1.5], magSize: 30, reserve: 90, reloadTime: 2.25, equipTime: 0.75,
     spread: sp(0.4, 0.18, 3.2, 1.8, 0.7, 4, 0.85, 0.55),
     recoil: rc(pattern({ shots: 30, climb: 0.42, climbShots: 10, sway: 0.32, swayPeriod: 11, bias: 0.03, seed: 22 }), 15, 0.32, 0.15, 0.4),

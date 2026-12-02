@@ -55,6 +55,27 @@ export class TeamAI {
     return [...this.intel.values()].filter((i) => now - i.time < maxAge && i.c.alive);
   }
 
+  /** Point `meters` along the nav path from `from` towards `to` (used for "watch this approach"). */
+  pathPointAlong(from: THREE.Vector3, to: THREE.Vector3, meters: number): THREE.Vector3 {
+    const path = this.nav.findPath(from, to);
+    if (!path || path.length < 2) return from.clone().lerp(to, 0.3);
+    let remain = meters;
+    for (let i = 1; i < path.length; i++) {
+      const seg = path[i].distanceTo(path[i - 1]);
+      if (seg >= remain) return path[i - 1].clone().lerp(path[i], remain / Math.max(1e-3, seg));
+      remain -= seg;
+    }
+    return path[path.length - 1].clone();
+  }
+
+  /** Approach points defenders will use to retake a planted spike (from their spawn and the other sites). */
+  retakeApproaches(spikePos: THREE.Vector3): THREE.Vector3[] {
+    const map = this.match.rt.map;
+    const out = [this.pathPointAlong(spikePos, map.spawns.def[0], 10)];
+    for (const s of map.sites) if (s.center.distanceTo(spikePos) > 15) out.push(this.pathPointAlong(spikePos, s.center, 10));
+    return out;
+  }
+
   private pathPointBefore(from: THREE.Vector3, to: THREE.Vector3, metersBefore: number): THREE.Vector3 {
     const path = this.nav.findPath(from, to);
     if (!path || path.length < 2) return from.clone().lerp(to, 0.6);
@@ -115,8 +136,8 @@ export class TeamAI {
       const center = site ? site.center : mid;
       const spots = this.nav.coverSpots(center, site ? 10 : 8);
       const spot = spots.length ? spots[Math.floor(Math.random() * spots.length)] : center.clone();
-      // look towards the attackers' approach
-      const look = this.pathPointBefore(center, atkSpawn, -14);
+      // look down the choke the attackers will come through (12 m along the path towards their spawn)
+      const look = this.pathPointAlong(spot, atkSpawn, 12);
       this.assignments.set(c.id, { site, spot, look: look.distanceTo(spot) > 2 ? look : atkSpawn.clone() });
     });
   }

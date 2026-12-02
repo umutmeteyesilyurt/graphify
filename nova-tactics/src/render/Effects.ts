@@ -282,6 +282,7 @@ export class Effects {
   }
 
   sphereFlash(pos: THREE.Vector3, radius: number, color: THREE.ColorRepresentation, life = 0.3, wire = false) {
+    if (radius >= 8 && !wire) return this.shockDome(pos, radius, color, life);
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: wire });
     const m = new THREE.Mesh(this.sphereGeo, mat);
     m.position.copy(pos);
@@ -292,6 +293,32 @@ export class Effects {
         const s = radius * (0.3 + 0.7 * Math.sqrt(t));
         fx.mesh.scale.setScalar(s);
         mat.opacity = (1 - t) * 0.8;
+      },
+      onEnd: () => mat.dispose(),
+    });
+  }
+
+  /**
+   * Large blast: a rim-lit (fresnel) expanding dome. Unlike a solid additive sphere it never
+   * whites out the whole screen when it fills the view, the centre stays see-through.
+   */
+  shockDome(pos: THREE.Vector3, radius: number, color: THREE.ColorRepresentation, life = 0.6) {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color).multiplyScalar(2.2) }, uOpacity: { value: 1 } },
+      vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vV;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uOpacity; varying vec3 vN; varying vec3 vV;
+        void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = (pow(f, 3.0) * 0.9 + 0.04) * uOpacity; gl_FragColor = vec4(uColor * a, a); }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const m = new THREE.Mesh(this.sphereGeo, mat);
+    m.position.copy(pos);
+    this.group.add(m);
+    this.meshFx.push({
+      mesh: m, age: 0, life,
+      update: (fx, t) => {
+        fx.mesh.scale.setScalar(radius * (0.2 + 0.8 * Math.sqrt(t)));
+        mat.uniforms.uOpacity.value = (1 - t) * (1 - t);
       },
       onEnd: () => mat.dispose(),
     });

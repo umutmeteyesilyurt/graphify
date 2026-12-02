@@ -13,7 +13,7 @@ export class PlaySetup {
   private map = Settings.data.lastMap;
   private diff = Settings.p.botDifficulty;
 
-  constructor(app: App, onStart: (mapId: string) => void, onBack: () => void) {
+  constructor(app: App, onStart: (mapId: string, observer?: boolean) => void, onBack: () => void) {
     this.el = document.createElement('div');
     this.el.className = 'playsetup';
     const maps = LAYOUTS.filter((l) => l.id !== 'range');
@@ -25,7 +25,7 @@ export class PlaySetup {
           .map((l) => `<button class="ps-map ${l.id === this.map ? 'on' : ''}" data-m="${l.id}"><div class="ps-prev"></div><b>${l.name}</b><small>${THEME_LABEL[l.theme] ?? ''} · ${l.rows.join('').includes('C') ? '3 bomba bölgesi' : '2 bomba bölgesi'}</small><em>${MECH_LABEL[l.mechanic] ?? ''}</em><p>${l.desc}</p></button>`)
           .join('')}</div>
         <div class="ps-foot"><div class="ps-diff"><span>BOT ZORLUĞU</span>${Object.values(DIFFICULTIES).map((d) => `<button data-d="${d.id}" class="${d.id === this.diff ? 'on' : ''}">${d.label}</button>`).join('')}</div>
-        <button class="ps-go">AJAN SEÇİMİNE GEÇ →</button></div>`;
+        <div class="ps-acts"><button class="ps-watch" title="10 bot birbiriyle oynar, sen kamerayla izlersin">BOT MAÇI İZLE</button><button class="ps-go">AJAN SEÇİMİNE GEÇ →</button></div></div>`;
       this.el.querySelectorAll<HTMLElement>('.ps-map').forEach((b) => {
         const l = maps.find((m) => m.id === b.dataset.m)!;
         const cv = mapCanvas(l, 5, true);
@@ -50,13 +50,15 @@ export class PlaySetup {
         app.audio.play('ui_back', 0.4);
         onBack();
       });
-      this.el.querySelector('.ps-go')!.addEventListener('click', () => {
+      const go = (observer: boolean) => {
         app.audio.play('ui_lockin', 0.5);
         Settings.data.lastMap = this.map;
         Settings.p.botDifficulty = this.diff;
         Settings.save();
-        onStart(this.map);
-      });
+        onStart(this.map, observer);
+      };
+      this.el.querySelector('.ps-go')!.addEventListener('click', () => go(false));
+      this.el.querySelector('.ps-watch')!.addEventListener('click', () => go(true));
     };
     render();
     app.ui.appendChild(this.el);

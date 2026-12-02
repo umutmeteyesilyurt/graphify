@@ -79,6 +79,8 @@ export class Match {
         this.endRound(this.squadOf('def'), 'defuse');
       },
       onExploded: () => this.endRound(this.atkSquad, 'boom'),
+      allowPlant: () => this.phase === 'live',
+      allowDefuse: () => this.phase === 'planted',
     });
     this.unsub.push(
       rt.sim.events.on('kill', (e) => {

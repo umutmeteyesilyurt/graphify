@@ -73,6 +73,70 @@ function plane(w: number, h: number, mat: THREE.Material, p: THREE.Vector3, yaw:
   m.rotation.y = yaw;
   return m;
 }
+/** Merge many static pieces per material into one shadow-casting mesh each (fewer draw calls). */
+function pushMerged(ctx: DecorCtx, items: Array<{ mat: THREE.Material; geo: THREE.BufferGeometry }>, castShadow = true) {
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const it of items) {
+    const g = it.geo.index ? it.geo.toNonIndexed() : it.geo;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    if (!byMat.has(it.mat)) byMat.set(it.mat, []);
+    byMat.get(it.mat)!.push(g);
+  }
+  for (const [mat, geos] of byMat) {
+    const m = new THREE.Mesh(mergeGeometries(geos, false)!, mat);
+    geos.forEach((g) => g.dispose());
+    m.castShadow = castShadow;
+    m.receiveShadow = true;
+    ctx.kit.extra.push(m);
+  }
+}
+
+/**
+ * Many identical swinging props (lanterns...) as instanced meshes: one draw call per part,
+ * animated by rewriting the instance matrices.
+ */
+function swingingInstances(ctx: DecorCtx, parts: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material }>, spots: THREE.Vector3[], speed = 1.4, amp = 0.08) {
+  if (!spots.length) return;
+  const meshes = parts.map((p) => {
+    const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length);
+    im.frustumCulled = false;
+    ctx.kit.extra.push(im);
+    return im;
+  });
+  const phase = spots.map(() => ctx.rng() * 6);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const write = (t: number) => {
+    for (let i = 0; i < spots.length; i++) {
+      q.setFromEuler(e.set(0, 0, Math.sin(t * speed + phase[i]) * amp));
+      m4.compose(spots[i], q, one);
+      for (const im of meshes) im.setMatrixAt(i, m4);
+    }
+    for (const im of meshes) im.instanceMatrix.needsUpdate = true;
+  };
+  write(0);
+  ctx.animators.push((_dt, t) => write(t));
+}
+
+/** Generic animated instanced prop: `pose(i, t, out)` writes instance i's matrix. */
+function animatedInstances(ctx: DecorCtx, geo: THREE.BufferGeometry, mat: THREE.Material, n: number, pose: (i: number, t: number, out: THREE.Matrix4) => void, castShadow = false) {
+  if (!n) return;
+  const im = new THREE.InstancedMesh(geo, mat, n);
+  im.frustumCulled = false;
+  im.castShadow = castShadow;
+  im.receiveShadow = true;
+  ctx.kit.extra.push(im);
+  const m4 = new THREE.Matrix4();
+  const write = (t: number) => {
+    for (let i = 0; i < n; i++) {
+      pose(i, t, m4);
+      im.setMatrixAt(i, m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  write(0);
+  ctx.animators.push((_dt, t) => write(t));
+}
+
 function textTexture(text: string, color: string, bg = 'rgba(0,0,0,0)', w = 512, h = 128, font = '900 78px Segoe UI, sans-serif', glow = true) {
   return canvasTexture(w, h, (ctx) => {
     ctx.fillStyle = bg;
@@ -415,37 +479,41 @@ const DESERT: Theme = {
       }
     });
     const gm = new THREE.MeshBasicMaterial({ map: glyph, transparent: true, color: new THREE.Color(0.6, 2.2, 1.9), depthWrite: false });
+    // glowing glyphs: one merged mesh, one shared pulsing material
+    const glyphs: Array<{ mat: THREE.Material; geo: THREE.BufferGeometry }> = [];
     for (const f of pickFaces(ctx, 0.1)) {
       const p = onWall(f, 3.2, 0.04);
-      const m = plane(2.2, 2.2, gm, p, faceYaw(f));
-      const ph = ctx.rng() * 6;
-      addAnimatedMesh(ctx, m, (_dt, t) => gm.color.setRGB(0.6, 1.6 + Math.sin(t * 1.5 + ph) * 0.6, 1.5));
+      glyphs.push({ mat: gm, geo: new THREE.PlaneGeometry(2.2, 2.2).applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, faceYaw(f), 0)), new THREE.Vector3(1, 1, 1))) });
     }
-    // hanging cloth banners
-    for (const f of pickFaces(ctx, 0.1, false)) {
-      const p = onWall(f, 4.2, 0.12);
-      const m = plane(1.2, 3.2, ctx.rng() < 0.5 ? mats.x.cloth : mats.x.cloth2, p, faceYaw(f));
-      m.castShadow = true;
-      const ph = ctx.rng() * 6;
-      addAnimatedMesh(ctx, m, (_dt, t) => (m.rotation.x = Math.sin(t * 1.7 + ph) * 0.06));
-    }
-    // braziers with fire
+    pushMerged(ctx, glyphs, false);
+    ctx.animators.push((_dt, t) => gm.color.setRGB(0.6, 1.6 + Math.sin(t * 1.5) * 0.6, 1.5));
+    // hanging cloth banners (instanced per colour, gently swaying)
+    const banners: Array<Array<{ p: THREE.Vector3; yaw: number; ph: number }>> = [[], []];
+    for (const f of pickFaces(ctx, 0.1, false)) banners[ctx.rng() < 0.5 ? 0 : 1].push({ p: onWall(f, 4.2, 0.12), yaw: faceYaw(f), ph: ctx.rng() * 6 });
+    const bannerGeo = new THREE.PlaneGeometry(1.2, 3.2);
+    const bq = new THREE.Quaternion(), be = new THREE.Euler(), bs = new THREE.Vector3(1, 1, 1);
+    banners.forEach((list, k) =>
+      animatedInstances(ctx, bannerGeo, k ? mats.x.cloth2 : mats.x.cloth, list.length, (i, t, out) => {
+        const b = list[i];
+        out.compose(b.p, bq.setFromEuler(be.set(Math.sin(t * 1.7 + b.ph) * 0.06, b.yaw, 0)), bs);
+      }, true),
+    );
+    // braziers with fire (flames instanced, flickering)
+    const fires: Array<{ p: THREE.Vector3; ph: number }> = [];
     for (const [x, z] of floorCells(ctx, (c) => c === '.' || c === 'A' || c === 'B').filter(() => ctx.rng() < 0.025)) {
       if (!wallNeighbour(ctx, x, z)) continue;
       const c = ctx.cellCenter(x, z);
       kit.cylinder(mats.x.bronze, 'metal', c.x, c.y + 0.5, c.z, 0.35, 1.0, 10);
       kit.decor.cylinder(mats.x.bronze, c.x, c.y + 1.05, c.z, 0.55, 0.35, 0.2, 12);
-      const fire = new THREE.Group();
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.8, 0.4), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
-      flame.position.y = 1.55;
-      fire.add(flame);
-      fire.position.set(c.x, c.y, c.z);
-      const ph = ctx.rng() * 6;
-      addAnimatedMesh(ctx, fire, (_dt, t) => {
-        flame.scale.set(1 + Math.sin(t * 9 + ph) * 0.12, 1 + Math.sin(t * 13 + ph) * 0.2, 1 + Math.cos(t * 8 + ph) * 0.12);
-      });
+      fires.push({ p: new THREE.Vector3(c.x, c.y + 1.55, c.z), ph: ctx.rng() * 6 });
       ctx.pool(c, 0xff9a3a, 3.5);
     }
+    const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.8, 0.4), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    const fq = new THREE.Quaternion(), fs = new THREE.Vector3();
+    animatedInstances(ctx, new THREE.ConeGeometry(0.35, 0.9, 8), flameMat, fires.length, (i, t, out) => {
+      const f = fires[i];
+      out.compose(f.p, fq, fs.set(1 + Math.sin(t * 9 + f.ph) * 0.12, 1 + Math.sin(t * 13 + f.ph) * 0.2, 1 + Math.cos(t * 8 + f.ph) * 0.12));
+    });
   },
   backdrop(ctx) {
     // dunes ring
@@ -747,28 +815,24 @@ const BAZAAR: Theme = {
     const { kit, mats } = ctx;
     const aw = [mats.x.aw1, mats.x.aw2, mats.x.aw3, mats.x.aw4];
     // fabric awnings over corridors (between facing walls)
+    const awnings: Array<{ mat: THREE.Material; geo: THREE.BufferGeometry }> = [];
     for (const f of pickFaces(ctx, 0.16, false)) {
       const p = onWall(f, 3.6, 0.9);
-      const m = plane(ctx.cell * 0.95, 1.8, aw[Math.floor(ctx.rng() * aw.length)], p, faceYaw(f));
-      m.rotation.x = -0.9;
-      m.rotation.order = 'YXZ';
-      m.castShadow = true;
-      kit.extra.push(m);
+      const geo = new THREE.PlaneGeometry(ctx.cell * 0.95, 1.8);
+      geo.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.9, faceYaw(f), 0, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+      awnings.push({ mat: aw[Math.floor(ctx.rng() * aw.length)], geo });
     }
-    // hanging lanterns
+    pushMerged(ctx, awnings);
+    // hanging lanterns (instanced, gently swinging)
+    const lanternSpots: THREE.Vector3[] = [];
     for (const f of pickFaces(ctx, 0.12)) {
       const p = onWall(f, 3.0, 0.6);
-      const g = new THREE.Group();
-      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), mats.x.lantern);
-      lamp.scale.y = 1.4;
-      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.6, 4), mats.trim);
-      chain.position.y = 0.45;
-      g.add(lamp, chain);
-      g.position.copy(p);
-      const ph = ctx.rng() * 6;
-      addAnimatedMesh(ctx, g, (_dt, t) => (g.rotation.z = Math.sin(t * 1.4 + ph) * 0.08));
+      lanternSpots.push(p);
       ctx.pool(new THREE.Vector3(p.x, f.h, p.z), 0xffa040, 2.6);
     }
+    const lampGeo = new THREE.OctahedronGeometry(0.22, 1).scale(1, 1.4, 1);
+    const chainGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.6, 4).translate(0, 0.45, 0);
+    swingingInstances(ctx, [{ geo: lampGeo, mat: mats.x.lantern }, { geo: chainGeo, mat: mats.trim }], lanternSpots);
     // carpets on floors
     for (const [x, z] of floorCells(ctx, (c) => c === '.' || c === 'B').filter(() => ctx.rng() < 0.06)) {
       const c = ctx.cellCenter(x, z);

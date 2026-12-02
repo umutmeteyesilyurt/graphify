@@ -207,3 +207,7 @@
 .pause-menu h2 { letter-spacing: 10px; margin: 0 0 10px; }
 .pause-menu button { width: 280px; padding: 12px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); font-weight: 800; letter-spacing: 3px; border-radius: 6px; cursor: pointer; }
 .pause-menu button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* observer (bot match) mode: no first-person HUD */
+.hud.observer .hud-vitals, .hud.observer .hud-ammo, .hud.observer .crosshair, .hud.observer .hitmarker,
+.hud.observer .ab-bar, .hud.observer .scope-overlay, .hud.observer .dmg-layer, .hud.observer .hud-hitdir { display: none !important; }

@@ -11,7 +11,7 @@ import { PlaySetup } from './PlaySetup';
 import { rand } from '../core/math';
 
 export interface MainMenuActions {
-  play: (mapId: string) => void;
+  play: (mapId: string, observer?: boolean) => void;
   range: () => void;
   agents: () => void;
   armory: () => void;
@@ -153,7 +153,7 @@ export class MainMenu implements Screen {
     this.el.style.display = 'none';
     this.setup = new PlaySetup(
       this.app,
-      (mapId) => this.a.play(mapId),
+      (mapId, observer) => this.a.play(mapId, observer),
       () => {
         this.setup?.dispose();
         this.setup = null;
