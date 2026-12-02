@@ -13,6 +13,9 @@ import { Settings } from './Settings';
 import { DEFUSE_TIME, PLANT_TIME } from './Spike';
 import { damp } from './math';
 import { renderPortraits } from '../ui/AgentSelectScreen';
+import { Minimap } from '../ui/Minimap';
+import { KillerCard, Scoreboard } from '../ui/MatchPanels';
+import { SettingsPanel } from '../ui/SettingsPanel';
 
 export interface MatchOpts {
   mapId: string;
@@ -50,6 +53,10 @@ export class MatchScreen implements Screen {
   private pause: HTMLDivElement | null = null;
   private over = false;
   requestedWeapon: string | null = null;
+  minimap!: Minimap;
+  killer!: KillerCard;
+  board!: Scoreboard;
+  private settingsPanel: SettingsPanel | null = null;
 
   constructor(o: MatchOpts) {
     this.o = o;
@@ -94,6 +101,9 @@ export class MatchScreen implements Screen {
     this.ab.onMessage = (t) => this.hud.toast(t);
     this.rt.mech.onPrompt = null;
     this.mhud = new MatchHUD(app, this.match, this.me);
+    this.minimap = new Minimap(this.hud.root, this.match, this.me);
+    this.killer = new KillerCard(this.hud.root);
+    this.board = new Scoreboard(this.hud.root);
     for (const c of all) if (c.isBot) this.bots.push({ c, brain: this.o.botFactory?.(this, c) ?? null });
     sim.events.on('damage', (e) => {
       if (e.attacker === this.me && e.target !== this.me) {
@@ -104,7 +114,10 @@ export class MatchScreen implements Screen {
     });
     sim.events.on('kill', (e) => {
       if (e.killer === this.me && e.victim.team !== this.me.team) app.audio.play(e.headshot ? 'kill_head' : 'kill', 0.6, 1, 'ui');
-      if (e.victim === this.me) this.spectating = null;
+      if (e.victim === this.me) {
+        this.spectating = null;
+        this.killer.show(e);
+      }
     });
     this.match.events.on('roundStart', () => this.onRoundStart());
     this.match.events.on('buyEnd', () => this.closeBuy());
@@ -170,8 +183,16 @@ export class MatchScreen implements Screen {
     this.pc.enabled = false;
     const p = document.createElement('div');
     p.className = 'pause-menu';
-    p.innerHTML = `<h2>DURAKLATILDI</h2><button data-a="resume">DEVAM ET</button><button data-a="quit">MAÇTAN ÇIK</button>`;
+    p.innerHTML = `<h2>DURAKLATILDI</h2><button data-a="resume">DEVAM ET</button><button data-a="settings">AYARLAR</button><button data-a="quit">MAÇTAN ÇIK</button>`;
     p.querySelector('[data-a=resume]')!.addEventListener('click', () => this.togglePause());
+    p.querySelector('[data-a=settings]')!.addEventListener('click', () => {
+      p.style.display = 'none';
+      this.settingsPanel = new SettingsPanel(this.app, () => {
+        this.settingsPanel?.dispose();
+        this.settingsPanel = null;
+        p.style.display = '';
+      });
+    });
     p.querySelector('[data-a=quit]')!.addEventListener('click', () => this.o.onExit(null));
     this.app.ui.appendChild(p);
     this.pause = p;
@@ -180,6 +201,10 @@ export class MatchScreen implements Screen {
   exit() {
     this.closeBuy();
     this.pause?.remove();
+    this.settingsPanel?.dispose();
+    this.minimap.dispose();
+    this.killer.dispose();
+    this.board.dispose();
     this.ab.dispose();
     this.hud.dispose();
     this.mhud.dispose();
@@ -230,7 +255,7 @@ export class MatchScreen implements Screen {
     const sim = this.rt.sim;
     const me = this.me;
     const m = this.match;
-    if (inp.keyPressed('Escape') && !this.ab.busy && !this.buy && !this.over) this.togglePause();
+    if (inp.keyPressed('Escape') && !this.ab.busy && !this.buy && !this.over && !this.settingsPanel) this.togglePause();
     if (this.pause) {
       // keep the world simulated in the background (bots continue), like a real match
     }
@@ -273,6 +298,11 @@ export class MatchScreen implements Screen {
 
   lateUpdate(dt: number) {
     this.hud.update(dt, this.pc);
+    const inp = this.app.input;
+    this.minimap.update(dt, inp.held('map') && !this.buy);
+    this.killer.update(dt);
+    if (this.me.alive) this.killer.hide();
+    this.board.update(inp.held('scoreboard') || this.match.phase === 'over', this.match, this.me);
     this.mhud.update(dt, { spectating: this.me.alive ? null : this.spectating });
   }
 }

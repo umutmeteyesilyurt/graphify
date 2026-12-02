@@ -81,8 +81,31 @@ const GradeShader = {
     }`,
 };
 
+/**
+ * GTAO at reduced resolution. Its normal/depth pre-pass renders the scene with an override
+ * material, which would draw GPU-driven meshes (particles, decals, smoke, energy fields) as their
+ * raw geometry at the origin. Only opaque, depth-writing meshes contribute to AO.
+ */
 class ScaledGTAO extends GTAOPass {
   scale = 0.5;
+  constructor(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number) {
+    super(scene, camera, w, h);
+    const self = this as unknown as { _visibilityCache: THREE.Object3D[]; _overrideVisibility: () => void };
+    self._overrideVisibility = () => {
+      const cache = self._visibilityCache;
+      scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        const mat = Array.isArray(m) ? m[0] : m;
+        const skip = (o as THREE.Points).isPoints || (o as THREE.Line).isLine || o.userData.noAO ||
+          (mat && (mat.transparent || !mat.depthWrite || (mat as THREE.ShaderMaterial).isShaderMaterial));
+        if (skip) {
+          o.visible = false;
+          cache.push(o);
+        }
+      });
+    };
+  }
   setSize(w: number, h: number) {
     super.setSize(Math.max(1, Math.floor(w * this.scale)), Math.max(1, Math.floor(h * this.scale)));
   }

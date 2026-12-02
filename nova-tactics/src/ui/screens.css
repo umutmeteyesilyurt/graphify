@@ -25,8 +25,9 @@
 .as-ab-ic b { position: absolute; top: 2px; left: 5px; font-size: 10px; color: var(--muted); }
 .as-ab-tx h4 { margin: 0 0 4px; font-size: 14px; letter-spacing: 1px; }
 .as-ab-tx h4 small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 6px; }
-.as-ab-tx p { margin: 0; font-size: 12.5px; color: #b8c3d1; line-height: 1.4; padding-right: 84px; }
-.as-demo { position: absolute; right: 0; top: 12px; background: color-mix(in srgb, var(--c) 18%, transparent); border: 1px solid var(--c); color: #fff; font-size: 10px; letter-spacing: 1px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+.as-ab-tx { padding-right: 104px; min-width: 0; }
+.as-ab-tx p { margin: 0; font-size: 12.5px; color: #b8c3d1; line-height: 1.4; }
+.as-demo { position: absolute; right: 0; top: 12px; white-space: nowrap; background: color-mix(in srgb, var(--c) 18%, transparent); border: 1px solid var(--c); color: #fff; font-size: 10px; letter-spacing: 1px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
 .as-demo:hover { background: color-mix(in srgb, var(--c) 40%, transparent); }
 .as-name { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); font-size: 84px; font-weight: 900; letter-spacing: 16px; pointer-events: none; text-shadow: 0 0 40px rgba(0,0,0,.7); opacity: .95; }
 .as-lock { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 280px; padding: 14px; font-size: 18px; font-weight: 900; letter-spacing: 6px; color: #0b0e14; background: var(--agent); border: 0; border-radius: 6px; cursor: pointer; box-shadow: 0 0 30px color-mix(in srgb, var(--agent) 60%, transparent); }
