@@ -17,6 +17,7 @@ import { DEFAULT_LOOK } from '../agents/CharacterModel';
 import { Gun } from '../weapons/Gun';
 import { WEAPONS } from '../weapons/WeaponDefs';
 import { Settings, type QualityPreset } from './Settings';
+import { MapRuntime } from '../maps/MapRuntime';
 
 interface Dummy {
   c: Combatant;
@@ -45,14 +46,28 @@ export class SandboxScreen implements Screen {
   private abBar!: AbilityBar;
   private agentIdx = 0;
   private toast!: HTMLDivElement;
+  rt: MapRuntime | null = null;
+  private mapId: string | null;
+
+  constructor(mapId: string | null = null) {
+    this.mapId = mapId;
+  }
 
   enter(app: App) {
     this.app = app;
-    const m = buildShowcase();
-    app.renderer.scene.add(m.visual);
-    app.renderer.setLighting(m.lighting);
-    const world = new World(m.collision);
-    this.sim = new Sim(app, world, m.visual);
+    let m: { spawn: THREE.Vector3 } = { spawn: new THREE.Vector3() };
+    if (this.mapId) {
+      this.rt = new MapRuntime(app, this.mapId);
+      this.sim = this.rt.sim;
+      m.spawn = this.rt.map.spawns.atk[0].clone();
+    } else {
+      const sm = buildShowcase();
+      app.renderer.scene.add(sm.visual);
+      app.renderer.setLighting(sm.lighting);
+      const world = new World(sm.collision);
+      this.sim = new Sim(app, world, sm.visual);
+      m = sm;
+    }
     const me = new Combatant(Settings.data.playerName, 'atk', false, { ...DEFAULT_LOOK, accent: '#3dffb0' });
     me.pos.copy(m.spawn);
     me.yaw = 0;
@@ -77,11 +92,15 @@ export class SandboxScreen implements Screen {
     const spots: Array<[number, number, number, boolean, number]> = [
       [0, 0, 5, false, 0], [4, 0, 0, false, 0], [-4, 0, -2, true, 0], [2, 0, -12, false, 3], [-8, 0, -10, false, 0], [12, 0, -24, false, 0], [-14, 0, -26, false, 50],
     ];
-    for (const [x, , z, crouch, mv] of spots) {
+    if (this.rt) {
+      spots.length = 0;
+      for (const p of this.rt.map.spawns.def.filter((_, i) => i % 9 === 0).slice(0, 5)) spots.push([p.x, p.y, p.z, false, 0]);
+    }
+    for (const [x, y, z, crouch, mv] of spots) {
       const look = { ...DEFAULT_LOOK, primary: '#6b4a3a', secondary: '#2a2522', accent: '#ff5a6e', headgear: 'visor' as const };
       const d = new Combatant('Hedef', 'def', true, look);
       d.isDummy = true;
-      d.pos.set(x, 0, z);
+      d.pos.set(x, y, z);
       d.yaw = Math.PI;
       d.crouch = crouch;
       d.crouchT = crouch ? 1 : 0;
@@ -89,7 +108,7 @@ export class SandboxScreen implements Screen {
       d.armor = armor;
       this.sim.add(d);
       d.model.setWeapon(WEAPONS[1]);
-      this.dummies.push({ c: d, home: new THREE.Vector3(x, 0, z), move: mv === 50 ? 0 : mv, crouch, armor, respawnAt: 0 });
+      this.dummies.push({ c: d, home: new THREE.Vector3(x, y, z), move: mv === 50 ? 0 : mv, crouch, armor, respawnAt: 0 });
     }
     this.cross = new Crosshair(app.ui);
     this.scope = new ScopeOverlay(app.ui);
@@ -153,7 +172,8 @@ export class SandboxScreen implements Screen {
   }
 
   exit() {
-    this.sim.dispose();
+    if (this.rt) this.rt.dispose();
+    else this.sim.dispose();
     this.cross.dispose();
     this.scope.dispose();
     this.dmg.dispose();
@@ -220,9 +240,11 @@ export class SandboxScreen implements Screen {
       const p = this.pc.c.pos;
       c.yaw = Math.atan2(-(p.x - c.pos.x), -(p.z - c.pos.z));
     }
+    if (this.rt && inp.pressed('use')) this.rt.mech.use(this.pc.c);
     this.ab.update(dt);
     this.pc.update(dt);
     this.sim.update(dt);
+    this.rt?.update(dt);
     this.abBar.update(this.pc.c);
   }
 

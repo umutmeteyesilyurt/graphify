@@ -240,11 +240,20 @@ export class Renderer {
 
   viewCamera: THREE.Camera | null = null;
   private gtaoWasEnabled = false;
+  private savedFog: THREE.Fog | THREE.FogExp2 | null = null;
 
   /** Render from an alternative camera (tactical map, security camera). null = normal. */
   setViewCamera(cam: THREE.Camera | null, hideViewmodel = true) {
     const p = this.post;
-    if (cam && !this.viewCamera) this.gtaoWasEnabled = p.gtao.enabled;
+    if (cam && !this.viewCamera) {
+      this.gtaoWasEnabled = p.gtao.enabled;
+      this.savedFog = this.scene.fog;
+    }
+    if ((cam as THREE.OrthographicCamera)?.isOrthographicCamera) this.scene.fog = null;
+    else if (!cam && this.savedFog) {
+      this.scene.fog = this.savedFog;
+      this.savedFog = null;
+    }
     this.viewCamera = cam;
     p.renderPass.camera = cam ?? this.camera;
     if (cam) {

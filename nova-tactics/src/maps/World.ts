@@ -34,6 +34,8 @@ export interface DynamicBox {
   hp?: number; // destructible
   onHit?: (dmg: number) => void;
   owner?: unknown;
+  /** One-way passage: solid only for combatants already on the +dir side. */
+  oneWayDir?: THREE.Vector3;
 }
 
 /** Collects collision triangles (with surface ids) to build the BVH. */
@@ -280,6 +282,10 @@ export class World {
         if (!b.enabled) continue;
         if (b.blocksTeam && b.blocksTeam !== 'all' && team && b.blocksTeam !== team) continue;
         if (b.blocksTeam && b.blocksTeam !== 'all' && !team) continue;
+        if (b.oneWayDir) {
+          const side = (_seg.start.x - b.center.x) * b.oneWayDir.x + (_seg.start.z - b.center.z) * b.oneWayDir.z;
+          if (side < 0) continue;
+        }
         const c = Math.cos(-b.yaw), s = Math.sin(-b.yaw);
         const ox = _seg.start.x - b.center.x, oz = _seg.start.z - b.center.z;
         const lx = ox * c - oz * s, lz = ox * s + oz * c;
