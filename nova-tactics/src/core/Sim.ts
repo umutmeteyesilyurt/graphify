@@ -322,8 +322,32 @@ export class Sim {
     this.events.emit('kill', { victim, killer, weaponId, headshot, penetrated, assisters });
   }
 
+  /** Keep combatants from overlapping (simple circle separation in XZ). */
+  private separate() {
+    const cs = this.combatants;
+    for (let i = 0; i < cs.length; i++) {
+      const a = cs[i];
+      if (!a.alive || a.isDummy) continue;
+      for (let j = i + 1; j < cs.length; j++) {
+        const b = cs[j];
+        if (!b.alive || b.isDummy || Math.abs(a.pos.y - b.pos.y) > 1.6) continue;
+        const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+        const d2 = dx * dx + dz * dz;
+        const min = 0.7;
+        if (d2 < min * min && d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          const push = (min - d) * 0.5;
+          const nx = dx / d, nz = dz / d;
+          a.pos.x -= nx * push; a.pos.z -= nz * push;
+          b.pos.x += nx * push; b.pos.z += nz * push;
+        }
+      }
+    }
+  }
+
   /** Per-frame status effect timers, heal over time and model animation. */
   updateCombatants(dt: number) {
+    this.separate();
     for (const c of this.combatants) {
       const s = c.status;
       for (const k of ['flash', 'slow', 'concuss', 'nearsight', 'revealed', 'stun', 'suppress', 'disarm', 'empower', 'speedBoost', 'damageReduce', 'vulnerable', 'dash', 'slide', 'hunt', 'frost'] as const) {

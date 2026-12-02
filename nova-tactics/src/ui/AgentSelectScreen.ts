@@ -27,7 +27,7 @@ export interface AgentSelectOpts {
 const portraitCache = new Map<string, string>();
 
 /** Renders head-and-shoulders portraits of every agent into data URLs (once). */
-function renderPortraits(app: App): void {
+export function renderPortraits(app: App): void {
   if (portraitCache.size === AGENTS.length) return;
   const gl = app.renderer.gl;
   const size = 160;

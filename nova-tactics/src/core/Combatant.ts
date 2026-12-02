@@ -106,6 +106,12 @@ export class Combatant {
   charges: Record<'C' | 'Q' | 'E' | 'X', number> = { C: 0, Q: 0, E: 0, X: 0 };
   footstepT = 0;
   isDummy = false;
+  /** 0 = local player's squad, 1 = enemy squad (stays the same across halves). */
+  squad: 0 | 1 = 0;
+  /** Purchases made this buy phase (for refunds). */
+  purchases: Array<{ kind: 'weapon' | 'armor' | 'ability'; id: string; cost: number; prev?: unknown; forId?: number }> = [];
+  /** Bot reference (set by the AI layer). */
+  brain: unknown = null;
   invulnerable = false;
   deadTime = 0;
   /** Gun lying on the ground after death etc. handled by sim. */

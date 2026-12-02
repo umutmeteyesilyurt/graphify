@@ -157,7 +157,7 @@ export class Viewmodel {
 
   setHandColors(c: HandColors) {
     this.handMats.glove.color.set(c.glove);
-    this.handMats.sleeve.color.set(c.sleeve);
+    this.handMats.sleeve.color.set(c.sleeve).multiplyScalar(0.75);
     this.handMats.accent.color.set(c.accent);
     this.handMats.accent.emissive.set(c.accent);
   }
@@ -180,7 +180,7 @@ export class Viewmodel {
     knuckle.position.set(0, 0.028, 0.0);
     hand.add(knuckle);
     g.add(hand);
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 0.38, 10), this.handMats.sleeve);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.38, 10), this.handMats.sleeve);
     fore.name = 'fore';
     fore.geometry.translate(0, 0.19, 0);
     fore.geometry.rotateX(Math.PI / 2);

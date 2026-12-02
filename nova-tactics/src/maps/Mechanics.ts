@@ -14,8 +14,8 @@ void main(){
   float lines = smoothstep(0.92, 1.0, hex);
   float scan = smoothstep(0.0, 0.08, abs(fract(vW.y * 0.25 - uTime * 0.4) - 0.5));
   float edge = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.95, vUv.y);
-  float a = (0.18 + lines * 0.5 + (1.0 - scan) * 0.25) * edge * uOpacity;
-  gl_FragColor = vec4(uColor * (1.2 + lines * 2.0), a);
+  float a = (0.07 + lines * 0.3 + (1.0 - scan) * 0.12) * edge * uOpacity;
+  gl_FragColor = vec4(uColor * (0.8 + lines * 1.6), a);
 }`;
 
 function energyMaterial(color: THREE.ColorRepresentation) {
